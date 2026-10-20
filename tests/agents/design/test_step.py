@@ -83,3 +83,35 @@ def test_system_prompt_is_included_in_messages_sent_to_ai():
     messages_sent = mock_ai.send.call_args.args[0]
     all_content = " ".join(msg.get("content", "") for msg in messages_sent)
     assert SYSTEM_PROMPT in all_content
+
+
+def test_prompt_loaded_from_file(tmp_path):
+    prompt_file = tmp_path / "system_prompt.txt"
+    prompt_file.write_text("You are a test assistant.")
+
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text="response", tool_calls=[])
+    step = Step(
+        name="test_step",
+        prompt_file=str(prompt_file),
+        output_path=OUTPUT_PATH,
+        ai_provider=mock_ai,
+        tool_registry=_make_registry(),
+    )
+
+    step.run_turn("create a document")
+
+    messages_sent = mock_ai.send.call_args.args[0]
+    all_content = " ".join(msg.get("content", "") for msg in messages_sent)
+    assert "You are a test assistant." in all_content
+
+
+def test_missing_prompt_file_raises_at_init():
+    with pytest.raises(FileNotFoundError):
+        Step(
+            name="test_step",
+            prompt_file="/nonexistent/path/system_prompt.txt",
+            output_path=OUTPUT_PATH,
+            ai_provider=MagicMock(),
+            tool_registry=_make_registry(),
+        )
