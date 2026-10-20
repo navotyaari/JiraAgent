@@ -22,3 +22,7 @@ config.yaml
 
 # Private notes
 .notes/
+
+# tasks
+.docs/tasks.md
+.docs/cursor-prompts.md
