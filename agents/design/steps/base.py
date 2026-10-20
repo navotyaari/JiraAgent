@@ -1,0 +1,61 @@
+import json
+
+from core.state import StateManager
+
+
+class Step:
+    def __init__(
+        self,
+        name: str,
+        system_prompt: str,
+        output_path: str,
+        ai_provider,
+        tool_registry,
+    ) -> None:
+        self._name = name
+        self._system_prompt = system_prompt
+        self._output_path = output_path
+        self._ai = ai_provider
+        self._registry = tool_registry
+        self._state = StateManager()
+        self._complete = False
+        self._context_docs: list[str] = []
+        self._first_turn_done = False
+
+    def is_complete(self) -> bool:
+        return self._complete
+
+    def provide_context(self, docs: list[str]) -> None:
+        self._context_docs = docs
+
+    def run_turn(self, user_input: str) -> str | None:
+        if self._complete:
+            raise RuntimeError(f"Step '{self._name}' is already complete.")
+
+        if not self._first_turn_done:
+            for doc in self._context_docs:
+                self._state.append_user(f"Context from previous steps:\n\n{doc}")
+            self._first_turn_done = True
+
+        self._state.append_user(user_input)
+        messages = [{"role": "system", "content": self._system_prompt}] + self._state.get_history()
+        response = self._ai.send(messages, self._registry.get_schemas())
+
+        if response.text:
+            self._state.append_assistant(response.text)
+            return response.text
+
+        for proposal in response.tool_calls:
+            self._dispatch(proposal)
+
+        return None
+
+    def _dispatch(self, proposal) -> None:
+        result = self._registry.dispatch({
+            "tool_name": proposal.tool_name,
+            "tool_call_id": proposal.tool_call_id,
+            "arguments": proposal.arguments,
+        })
+        self._state.append_tool_result(json.dumps(result), tool_call_id=proposal.tool_call_id)
+        if proposal.tool_name == "create_file" and result.get("success"):
+            self._complete = True
