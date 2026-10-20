@@ -1,11 +1,11 @@
 from unittest.mock import MagicMock, patch
 
 from config.manager import Config
-from agent.state import StateManager
-from agent.confirmation import confirm
-from tools.registry import Registry
+from core.state import StateManager
+from agents.jira.confirmation import confirm
+from tools.jira.registry import Registry
 from ai.claude import ClaudeAdapter
-from agent.orchestrator import Orchestrator
+from agents.jira.orchestrator import Orchestrator
 
 
 CREDENTIALS_PATH = "~/.jira-agent/credentials"
@@ -66,13 +66,13 @@ def test_full_turn_lists_issues_then_creates_one():
     mock_created_issue.key = "PROJ-201"
 
     with (
-        patch("tools.registry.load_credentials", return_value=FAKE_CREDENTIALS),
-        patch("tools.registry.JIRA"),
+        patch("tools.jira.registry.load_credentials", return_value=FAKE_CREDENTIALS),
+        patch("tools.jira.registry.JIRA"),
         patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class,
-        patch("tools.read.list_issues.load_credentials", return_value=FAKE_CREDENTIALS),
-        patch("tools.read.list_issues.JIRA") as mock_list_jira_class,
-        patch("tools.write.create_issue.load_credentials", return_value=FAKE_CREDENTIALS),
-        patch("tools.write.create_issue.JIRA") as mock_create_jira_class,
+        patch("tools.jira.read.list_issues.load_credentials", return_value=FAKE_CREDENTIALS),
+        patch("tools.jira.read.list_issues.JIRA") as mock_list_jira_class,
+        patch("tools.jira.write.create_issue.load_credentials", return_value=FAKE_CREDENTIALS),
+        patch("tools.jira.write.create_issue.JIRA") as mock_create_jira_class,
         patch("builtins.input", return_value="y"),
     ):
         mock_sdk_client = mock_anthropic_class.return_value
