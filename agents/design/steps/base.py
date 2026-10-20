@@ -12,7 +12,7 @@ class Step:
         ai_provider,
         tool_registry,
     ) -> None:
-        self._name = name
+        self.name = name
         self._system_prompt = system_prompt
         self.output_file = output_path
         self._ai = ai_provider
@@ -30,7 +30,7 @@ class Step:
 
     def run_turn(self, user_input: str) -> str | None:
         if self._complete:
-            raise RuntimeError(f"Step '{self._name}' is already complete.")
+            raise RuntimeError(f"Step '{self.name}' is already complete.")
 
         if not self._first_turn_done:
             for doc in self._context_docs:
