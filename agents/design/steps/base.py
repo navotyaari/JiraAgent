@@ -14,7 +14,7 @@ class Step:
     ) -> None:
         self._name = name
         self._system_prompt = system_prompt
-        self._output_path = output_path
+        self.output_file = output_path
         self._ai = ai_provider
         self._registry = tool_registry
         self._state = StateManager()
