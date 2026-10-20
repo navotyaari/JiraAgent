@@ -7,14 +7,19 @@ class Step:
     def __init__(
         self,
         name: str,
-        system_prompt: str,
         output_path: str,
         ai_provider,
         tool_registry,
+        system_prompt: str | None = None,
+        prompt_file: str | None = None,
     ) -> None:
         self.name = name
-        self._system_prompt = system_prompt
         self.output_file = output_path
+        if prompt_file is not None:
+            with open(prompt_file) as f:
+                self._system_prompt = f.read()
+        else:
+            self._system_prompt = system_prompt
         self._ai = ai_provider
         self._registry = tool_registry
         self._state = StateManager()
