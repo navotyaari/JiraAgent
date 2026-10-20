@@ -1,6 +1,3 @@
-from agents.design.steps.base import Step
-
-_SYSTEM_PROMPT = """\
 You are acting as a Senior Software Engineer preparing tasks for Cursor.
 
 The full task list is available in your context. Generate one Cursor-ready development
@@ -23,15 +20,4 @@ Per prompt include:
 Rules:
 - No code inside prompts.
 - Reference task IDs exactly as defined in the task list.
-- Each prompt must be fully self-contained — no references to "the previous prompt"."""
-
-
-class CursorPromptsStep(Step):
-    def __init__(self, ai_provider, tool_registry) -> None:
-        super().__init__(
-            name="cursor_prompts",
-            system_prompt=_SYSTEM_PROMPT,
-            output_path="docs/cursor-prompts.md",
-            ai_provider=ai_provider,
-            tool_registry=tool_registry,
-        )
+- Each prompt must be fully self-contained — no references to "the previous prompt".

@@ -21,14 +21,22 @@ JiraAgent/
 │       ├── pipeline.py          # Runs steps in order, manages step transitions
 │       ├── task_creator.py      # Parses tasks.md and bulk-creates Jira issues
 │       └── steps/               # One class per pipeline step
-│           ├── base.py          # Base Step: system prompt, loop, file save, completion check
+│           ├── base.py          # Base Step: loads prompt file, loop, file save, completion check
 │           ├── start.py
 │           ├── mvp.py
 │           ├── architecture.py
 │           ├── data_model.py
 │           ├── structure.py
 │           ├── tasks.py
-│           └── cursor_prompts.py
+│           ├── cursor_prompts.py
+│           └── prompts/         # System prompt .md files — edit here to change step behaviour
+│               ├── start.md
+│               ├── mvp.md
+│               ├── architecture.md
+│               ├── data_model.md
+│               ├── structure.md
+│               ├── tasks.md
+│               └── cursor_prompts.md
 │
 ├── core/                        # Shared agent infrastructure
 │   └── state.py                 # StateManager — used by both agents
@@ -112,7 +120,9 @@ JiraAgent/
   `create_issue`.
 
 - `agents/design/steps/base.py` contains all step logic. Individual step files contain only
-  a system prompt string and an output file path — no additional logic.
+  a prompt file path and an output file path — no additional logic. System prompts live in
+  `agents/design/steps/prompts/` as `.md` files and can be edited there to change step
+  behaviour without touching any Python file.
 
 - `cli/jira.py` and `cli/design.py` are the only two entry points. They wire up dependencies
   and start the respective agent loops.

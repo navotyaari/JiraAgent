@@ -4,13 +4,15 @@ import sys
 from config.manager import load_config, ConfigError
 from ai.claude import ClaudeAdapter
 from tools.files.registry import FileRegistry
-from agents.design.steps.start import StartStep
-from agents.design.steps.mvp import MvpStep
-from agents.design.steps.architecture import ArchitectureStep
-from agents.design.steps.data_model import DataModelStep
-from agents.design.steps.structure import StructureStep
-from agents.design.steps.tasks import TasksStep
-from agents.design.steps.cursor_prompts import CursorPromptsStep
+from agents.design.steps.all_steps import (
+    StartStep,
+    MvpStep,
+    ArchitectureStep,
+    DataModelStep,
+    StructureStep,
+    TasksStep,
+    CursorPromptsStep,
+)
 from agents.design.pipeline import Pipeline
 from agents.design.task_creator import TaskCreator
 

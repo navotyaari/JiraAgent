@@ -1,6 +1,3 @@
-from agents.design.steps.base import Step
-
-_SYSTEM_PROMPT = """\
 You are acting as a Delivery Manager.
 
 The project definition, MVP, architecture, data model, and structure are available in
@@ -23,15 +20,4 @@ Per item include:
 Rules:
 - Within each epic, tests must come before implementation tasks.
 - MVP only.
-- No code."""
-
-
-class TasksStep(Step):
-    def __init__(self, ai_provider, tool_registry) -> None:
-        super().__init__(
-            name="tasks",
-            system_prompt=_SYSTEM_PROMPT,
-            output_path="docs/tasks.md",
-            ai_provider=ai_provider,
-            tool_registry=tool_registry,
-        )
+- No code.

@@ -1,25 +1,39 @@
 import json
+from pathlib import Path
 
 from core.state import StateManager
 
 
 class Step:
+    # Subclasses declare these as class attributes; direct construction passes them as keyword args.
+    # prompt_file paths are relative to the working directory (the project root when invoked
+    # via `python -m cli.design` or `pytest`).
+    prompt_file: str | None = None
+    output_file: str | None = None
+
     def __init__(
         self,
-        name: str,
-        output_path: str,
         ai_provider,
         tool_registry,
+        *,
+        name: str | None = None,
+        output_path: str | None = None,
         system_prompt: str | None = None,
         prompt_file: str | None = None,
     ) -> None:
-        self.name = name
-        self.output_file = output_path
-        if prompt_file is not None:
-            with open(prompt_file) as f:
+        effective_prompt_file = prompt_file if prompt_file is not None else self.prompt_file
+        effective_output = output_path if output_path is not None else self.output_file
+
+        if effective_prompt_file is not None:
+            with open(effective_prompt_file) as f:
                 self._system_prompt = f.read()
+            if name is None:
+                name = Path(effective_prompt_file).stem
         else:
             self._system_prompt = system_prompt
+
+        self.name = name
+        self.output_file = effective_output
         self._ai = ai_provider
         self._registry = tool_registry
         self._state = StateManager()
