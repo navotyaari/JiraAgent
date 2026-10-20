@@ -1,6 +1,6 @@
 from jira import JIRA
 
-from tools.read._credentials import load_credentials
+from tools.read._credentials import load_credentials, sanitize_error
 
 
 def list_projects(credentials_path: str) -> list | dict:
@@ -11,10 +11,4 @@ def list_projects(credentials_path: str) -> list | dict:
         projects = client.projects()
         return [{"project_key": p.key, "project_name": p.name} for p in projects]
     except Exception as exc:
-        return {"success": False, "error_message": _sanitize(str(exc), creds)}
-
-
-def _sanitize(message: str, creds: dict) -> str:
-    for value in creds.values():
-        message = message.replace(str(value), "[REDACTED]")
-    return message
+        return {"success": False, "error_message": sanitize_error(str(exc), creds)}
