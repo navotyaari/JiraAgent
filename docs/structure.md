@@ -1,63 +1,92 @@
 # Project Structure
 
-The project is organized to mirror the architectural components defined in `docs/architecture.md`. Each directory owns exactly one concern. The Jira tool scripts are separated from the agent core so either can change independently.
+The project is a single monorepo containing two agents: the Jira agent (conversational, day-to-day
+Jira management) and the design agent (sequential pipeline for project definition). Shared
+infrastructure lives outside both agent directories.
 
 The structure assumes Python as the implementation language.
 
 ```
 JiraAgent/
 │
-├── cli/                        # CLI Interface
-│   └── main.py                 # Entry point, interactive session loop
+├── cli/
+│   ├── jira.py                  # Entry point for Jira agent: python -m cli.jira
+│   └── design.py                # Entry point for design agent: python -m cli.design
 │
-├── agent/                      # Agent Core
-│   ├── orchestrator.py         # Main agent loop, coordinates all components
-│   ├── confirmation.py         # Confirmation Handler, user approval flow
-│   └── state.py                # In-session state, conversation history
+├── agents/
+│   ├── jira/                    # Jira agent — conversational loop
+│   │   ├── orchestrator.py
+│   │   └── confirmation.py
+│   └── design/                  # Design agent — sequential pipeline
+│       ├── pipeline.py          # Runs steps in order, manages step transitions
+│       ├── task_creator.py      # Parses tasks.md and bulk-creates Jira issues
+│       └── steps/               # One class per pipeline step
+│           ├── base.py          # Base Step: system prompt, loop, file save, completion check
+│           ├── start.py
+│           ├── mvp.py
+│           ├── architecture.py
+│           ├── data_model.py
+│           ├── structure.py
+│           ├── tasks.py
+│           └── cursor_prompts.py
 │
-├── ai/                         # AI Provider Layer
-│   ├── base.py                 # AIProvider abstract interface
-│   └── claude.py               # Claude API concrete implementation
+├── core/                        # Shared agent infrastructure
+│   └── state.py                 # StateManager — used by both agents
 │
-├── tools/                      # Tool Layer
-│   ├── registry.py             # Tool Registry, schema aggregation, dispatch
-│   ├── read/                   # Read-only Jira scripts (no confirmation required)
-│   │   ├── list_projects.py
-│   │   ├── list_issues.py
-│   │   ├── get_issue.py
-│   │   └── search_issues.py
-│   └── write/                  # Write Jira scripts (confirmation required)
-│       ├── create_issue.py
-│       ├── update_issue.py
-│       ├── transition_issue.py
-│       ├── add_comment.py
-│       ├── assign_issue.py
-│       └── link_issues.py
+├── ai/                          # Shared AI provider abstraction
+│   ├── base.py                  # AIProvider abstract interface
+│   └── claude.py                # Claude API concrete implementation
 │
-├── config/                     # Config Manager
-│   └── manager.py              # Loads and validates config file
+├── tools/
+│   ├── jira/                    # Jira API scripts — shared between both agents
+│   │   ├── registry.py          # Tool Registry for Jira tools
+│   │   ├── read/                # Read-only (no confirmation required)
+│   │   │   ├── list_projects.py
+│   │   │   ├── list_issues.py
+│   │   │   ├── get_issue.py
+│   │   │   └── search_issues.py
+│   │   └── write/               # Write scripts (confirmation required)
+│   │       ├── create_issue.py
+│   │       ├── update_issue.py
+│   │       ├── transition_issue.py
+│   │       ├── add_comment.py
+│   │       ├── assign_issue.py
+│   │       └── link_issues.py
+│   └── files/                   # MD file scripts — design agent only
+│       ├── create_file.py
+│       └── edit_file.py
 │
-├── tests/                      # Tests, mirroring source structure
-│   ├── agent/
-│   ├── ai/
+├── config/                      # Shared config manager
+│   └── manager.py
+│
+├── tests/
+│   ├── agents/
+│   │   ├── jira/                # Jira agent tests
+│   │   └── design/              # Design agent tests
+│   ├── core/                    # StateManager tests
+│   ├── ai/                      # AI provider tests
 │   ├── tools/
+│   │   ├── jira/
+│   │   │   ├── read/
+│   │   │   └── write/
+│   │   └── files/
 │   └── config/
 │
-├── docs/                       # Design documents
+├── docs/                        # Design documents
 │   ├── project-definition.md
 │   ├── mvp.md
 │   ├── architecture.md
 │   ├── data-model.md
-│   └── structure.md
+│   ├── structure.md
+│   ├── tasks.md
+│   └── cursor-prompts.md
 │
-├── config.example.yaml         # Example config, safe to commit
+├── config.example.yaml
 ├── pyproject.toml
 └── .gitignore
 ```
 
 **Runtime data (not in the project directory)**
-
-The credentials file and user config live outside the project directory so they are never accidentally committed. There is no local session store — Jira is the source of truth for all cross-session context.
 
 ```
 ~/.jira-agent/
@@ -69,8 +98,21 @@ The credentials file and user config live outside the project directory so they 
 
 **Key layout decisions**
 
-- `tools/read/` and `tools/write/` are separated because the confirmation routing in `agent/orchestrator.py` depends on this distinction. A read script is never routed through the Confirmation Handler; a write script always is.
-- `ai/base.py` defines the provider interface. Swapping providers means adding a new file in `ai/` and updating config — nothing else changes.
-- There is no `persistence/` module. Session state is discarded at the end of each run. Jira is queried fresh at the start of each session.
-- `config.example.yaml` is committed. `~/.jira-agent/config.yaml` is not — it is user-local.
-- There is no `src/` wrapper. The project is small enough that a flat top-level layout is readable.
+- `core/state.py` is shared. Both agents maintain per-session conversation history using the
+  same StateManager. The design agent creates one StateManager instance per step.
+
+- `tools/jira/` is shared. The Jira agent uses all ten scripts. The design agent uses only
+  `write/create_issue.py` (at the task creation step) and has no read access.
+
+- `tools/files/` is design-agent-only. The Jira agent never touches the filesystem.
+
+- Each agent initialises its own Tool Registry with only the tools it is permitted to use.
+  The Jira agent registry includes all ten Jira tools. The design agent step registry includes
+  only `create_file` and `edit_file`. The design agent task creator registry includes only
+  `create_issue`.
+
+- `agents/design/steps/base.py` contains all step logic. Individual step files contain only
+  a system prompt string and an output file path — no additional logic.
+
+- `cli/jira.py` and `cli/design.py` are the only two entry points. They wire up dependencies
+  and start the respective agent loops.
