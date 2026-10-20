@@ -5,15 +5,6 @@ from jira import JIRAError
 from tools.jira.read.get_issue import get_issue
 
 
-CREDENTIALS_PATH = "~/.jira-agent/credentials"
-
-FAKE_CREDENTIALS = {
-    "jira_url": "https://fake.atlassian.net",
-    "username": "fake@example.com",
-    "api_token": "fake-token-123",
-}
-
-
 def _make_issue(key: str, summary: str, status: str, assignee: str | None) -> MagicMock:
     issue = MagicMock()
     issue.key = key
@@ -26,13 +17,13 @@ def _make_issue(key: str, summary: str, status: str, assignee: str | None) -> Ma
     return issue
 
 
-def test_returns_issue_ref_dict():
+def test_returns_issue_ref_dict(credentials_path, fake_credentials):
     mock_issue = _make_issue("PROJ-101", "Fix login bug", "To Do", "Fake Name")
 
-    with patch("tools.jira.read.get_issue.load_credentials", return_value=FAKE_CREDENTIALS):
+    with patch("tools.jira.read.get_issue.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.get_issue.JIRA") as mock_jira_class:
             mock_jira_class.return_value.issue.return_value = mock_issue
-            result = get_issue(CREDENTIALS_PATH, "PROJ-101")
+            result = get_issue(credentials_path, "PROJ-101")
 
     assert result == {
         "issue_key": "PROJ-101",
@@ -42,23 +33,23 @@ def test_returns_issue_ref_dict():
     }
 
 
-def test_not_found_returns_failure_dict():
-    with patch("tools.jira.read.get_issue.load_credentials", return_value=FAKE_CREDENTIALS):
+def test_not_found_returns_failure_dict(credentials_path, fake_credentials):
+    with patch("tools.jira.read.get_issue.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.get_issue.JIRA") as mock_jira_class:
             mock_jira_class.return_value.issue.side_effect = JIRAError(status_code=404, text="Issue does not exist")
-            result = get_issue(CREDENTIALS_PATH, "PROJ-999")
+            result = get_issue(credentials_path, "PROJ-999")
 
     assert result["success"] is False
     assert isinstance(result["error_message"], str)
-    assert CREDENTIALS_PATH not in result["error_message"]
+    assert credentials_path not in result["error_message"]
 
 
-def test_generic_api_error_returns_failure_dict():
-    with patch("tools.jira.read.get_issue.load_credentials", return_value=FAKE_CREDENTIALS):
+def test_generic_api_error_returns_failure_dict(credentials_path, fake_credentials):
+    with patch("tools.jira.read.get_issue.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.get_issue.JIRA") as mock_jira_class:
             mock_jira_class.return_value.issue.side_effect = Exception("internal server error")
-            result = get_issue(CREDENTIALS_PATH, "PROJ-101")
+            result = get_issue(credentials_path, "PROJ-101")
 
     assert result["success"] is False
     assert isinstance(result["error_message"], str)
-    assert CREDENTIALS_PATH not in result["error_message"]
+    assert credentials_path not in result["error_message"]

@@ -3,15 +3,6 @@ from unittest.mock import MagicMock, patch
 from tools.jira.read.search_issues import search_issues
 
 
-CREDENTIALS_PATH = "~/.jira-agent/credentials"
-
-FAKE_CREDENTIALS = {
-    "jira_url": "https://fake.atlassian.net",
-    "username": "fake@example.com",
-    "api_token": "fake-token-123",
-}
-
-
 def _make_issue(key: str, summary: str, status: str, assignee: str | None) -> MagicMock:
     issue = MagicMock()
     issue.key = key
@@ -24,16 +15,16 @@ def _make_issue(key: str, summary: str, status: str, assignee: str | None) -> Ma
     return issue
 
 
-def test_returns_list_of_matching_issue_refs():
+def test_returns_list_of_matching_issue_refs(credentials_path, fake_credentials):
     issues = [
         _make_issue("PROJ-1", "Fix login bug", "To Do", "Fake Name"),
         _make_issue("PROJ-2", "Login page crashes", "In Progress", None),
     ]
 
-    with patch("tools.jira.read.search_issues.load_credentials", return_value=FAKE_CREDENTIALS):
+    with patch("tools.jira.read.search_issues.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.search_issues.JIRA") as mock_jira_class:
             mock_jira_class.return_value.search_issues.return_value = issues
-            result = search_issues(CREDENTIALS_PATH, "login bug")
+            result = search_issues(credentials_path, "login bug")
 
     assert result == [
         {"issue_key": "PROJ-1", "summary": "Fix login bug", "status": "To Do", "assignee": "Fake Name"},
@@ -41,32 +32,32 @@ def test_returns_list_of_matching_issue_refs():
     ]
 
 
-def test_no_matches_returns_empty_list():
-    with patch("tools.jira.read.search_issues.load_credentials", return_value=FAKE_CREDENTIALS):
+def test_no_matches_returns_empty_list(credentials_path, fake_credentials):
+    with patch("tools.jira.read.search_issues.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.search_issues.JIRA") as mock_jira_class:
             mock_jira_class.return_value.search_issues.return_value = []
-            result = search_issues(CREDENTIALS_PATH, "nonexistent query")
+            result = search_issues(credentials_path, "nonexistent query")
 
     assert result == []
 
 
-def test_scoped_search_includes_project_key_in_query():
-    with patch("tools.jira.read.search_issues.load_credentials", return_value=FAKE_CREDENTIALS):
+def test_scoped_search_includes_project_key_in_query(credentials_path, fake_credentials):
+    with patch("tools.jira.read.search_issues.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.search_issues.JIRA") as mock_jira_class:
             mock_client = mock_jira_class.return_value
             mock_client.search_issues.return_value = []
-            search_issues(CREDENTIALS_PATH, "login bug", project_key="PROJ")
+            search_issues(credentials_path, "login bug", project_key="PROJ")
 
     jql = mock_client.search_issues.call_args.args[0]
     assert "PROJ" in jql
 
 
-def test_api_error_returns_failure_dict():
-    with patch("tools.jira.read.search_issues.load_credentials", return_value=FAKE_CREDENTIALS):
+def test_api_error_returns_failure_dict(credentials_path, fake_credentials):
+    with patch("tools.jira.read.search_issues.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.read.search_issues.JIRA") as mock_jira_class:
             mock_jira_class.return_value.search_issues.side_effect = Exception("rate limited")
-            result = search_issues(CREDENTIALS_PATH, "login bug")
+            result = search_issues(credentials_path, "login bug")
 
     assert result["success"] is False
     assert isinstance(result["error_message"], str)
-    assert CREDENTIALS_PATH not in result["error_message"]
+    assert credentials_path not in result["error_message"]

@@ -1,27 +1,11 @@
 from unittest.mock import MagicMock, patch
 
-from config.manager import Config
 from core.state import StateManager
 from agents.jira.confirmation import confirm
 from tools.jira.registry import Registry
 from ai.claude import ClaudeAdapter
 from agents.jira.orchestrator import Orchestrator
 
-
-CREDENTIALS_PATH = "~/.jira-agent/credentials"
-
-FAKE_CREDENTIALS = {
-    "jira_url": "https://fake.atlassian.net",
-    "username": "fake@example.com",
-    "api_token": "fake-token-123",
-}
-
-FAKE_CONFIG = Config(
-    jira_base_url="https://fake.atlassian.net",
-    credentials_path=CREDENTIALS_PATH,
-    ai_provider="claude",
-    ai_model="claude-3-5-sonnet-20241022",
-)
 
 SYSTEM_PROMPT = "You are a Jira assistant. Use tools to answer. Never invent data."
 
@@ -55,7 +39,7 @@ def _jira_issue(key, summary, status="In Progress"):
     return issue
 
 
-def test_full_turn_lists_issues_then_creates_one():
+def test_full_turn_lists_issues_then_creates_one(credentials_path, fake_credentials, fake_config):
     sdk_response_1 = _sdk_tool_response("tc-001", "list_issues", {"project_key": "PROJ"})
     sdk_response_2 = _sdk_tool_response(
         "tc-002", "create_issue", {"project_key": "PROJ", "summary": "New issue"}
@@ -66,12 +50,12 @@ def test_full_turn_lists_issues_then_creates_one():
     mock_created_issue.key = "PROJ-201"
 
     with (
-        patch("tools.jira.registry.load_credentials", return_value=FAKE_CREDENTIALS),
+        patch("tools.jira.registry.load_credentials", return_value=fake_credentials),
         patch("tools.jira.registry.JIRA"),
         patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class,
-        patch("tools.jira.read.list_issues.load_credentials", return_value=FAKE_CREDENTIALS),
+        patch("tools.jira.read.list_issues.load_credentials", return_value=fake_credentials),
         patch("tools.jira.read.list_issues.JIRA") as mock_list_jira_class,
-        patch("tools.jira.write.create_issue.load_credentials", return_value=FAKE_CREDENTIALS),
+        patch("tools.jira.write.create_issue.load_credentials", return_value=fake_credentials),
         patch("tools.jira.write.create_issue.JIRA") as mock_create_jira_class,
         patch("builtins.input", return_value="y"),
     ):
@@ -92,8 +76,8 @@ def test_full_turn_lists_issues_then_creates_one():
         mock_create_client.create_issue.return_value = mock_created_issue
 
         state = StateManager()
-        registry = Registry(CREDENTIALS_PATH)
-        adapter = ClaudeAdapter(FAKE_CONFIG, system_prompt=SYSTEM_PROMPT)
+        registry = Registry(credentials_path)
+        adapter = ClaudeAdapter(fake_config, system_prompt=SYSTEM_PROMPT)
         orchestrator = Orchestrator(adapter, registry, state, confirm)
 
         orchestrator.run_turn("List issues in PROJ and create a new one")
@@ -106,5 +90,5 @@ def test_full_turn_lists_issues_then_creates_one():
     assert roles == ["user", "tool_result", "tool_result", "assistant"]
 
     history_text = str(history)
-    assert FAKE_CREDENTIALS["api_token"] not in history_text
-    assert FAKE_CREDENTIALS["username"] not in history_text
+    assert fake_credentials["api_token"] not in history_text
+    assert fake_credentials["username"] not in history_text

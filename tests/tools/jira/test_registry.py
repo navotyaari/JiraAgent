@@ -5,14 +5,6 @@ import pytest
 from tools.jira.registry import Registry
 
 
-CREDENTIALS_PATH = "~/.jira-agent/credentials"
-
-FAKE_CREDENTIALS = {
-    "jira_url": "https://fake.atlassian.net",
-    "username": "fake@example.com",
-    "api_token": "fake-token-123",
-}
-
 ALL_TOOL_NAMES = [
     "list_projects",
     "list_issues",
@@ -27,14 +19,14 @@ ALL_TOOL_NAMES = [
 ]
 
 
-def _make_registry() -> Registry:
-    with patch("tools.jira.registry.load_credentials", return_value=FAKE_CREDENTIALS):
+def _make_registry(fake_credentials: dict, credentials_path: str) -> Registry:
+    with patch("tools.jira.registry.load_credentials", return_value=fake_credentials):
         with patch("tools.jira.registry.JIRA"):
-            return Registry(CREDENTIALS_PATH)
+            return Registry(credentials_path)
 
 
-def test_get_schemas_contains_all_ten_tools():
-    registry = _make_registry()
+def test_get_schemas_contains_all_ten_tools(credentials_path, fake_credentials):
+    registry = _make_registry(fake_credentials, credentials_path)
     schemas = registry.get_schemas()
     registered_names = [s["name"] for s in schemas]
 
@@ -42,17 +34,17 @@ def test_get_schemas_contains_all_ten_tools():
         assert name in registered_names
 
 
-def test_is_write_returns_false_for_read_tool():
-    registry = _make_registry()
+def test_is_write_returns_false_for_read_tool(credentials_path, fake_credentials):
+    registry = _make_registry(fake_credentials, credentials_path)
     assert registry.is_write("list_projects") is False
 
 
-def test_is_write_returns_true_for_write_tool():
-    registry = _make_registry()
+def test_is_write_returns_true_for_write_tool(credentials_path, fake_credentials):
+    registry = _make_registry(fake_credentials, credentials_path)
     assert registry.is_write("create_issue") is True
 
 
-def test_dispatch_read_tool_returns_tool_result_with_success():
+def test_dispatch_read_tool_returns_tool_result_with_success(credentials_path, fake_credentials):
     tool_call = {
         "tool_call_id": "tc-001",
         "tool_name": "list_projects",
@@ -62,7 +54,7 @@ def test_dispatch_read_tool_returns_tool_result_with_success():
     }
     mock_script_result = [{"project_key": "PROJ", "project_name": "My Project"}]
 
-    registry = _make_registry()
+    registry = _make_registry(fake_credentials, credentials_path)
     with patch("tools.jira.registry.list_projects", return_value=mock_script_result) as mock_fn:
         result = registry.dispatch(tool_call)
 
@@ -73,7 +65,7 @@ def test_dispatch_read_tool_returns_tool_result_with_success():
     assert result["data"] == mock_script_result
 
 
-def test_dispatch_write_tool_returns_tool_result_with_success():
+def test_dispatch_write_tool_returns_tool_result_with_success(credentials_path, fake_credentials):
     tool_call = {
         "tool_call_id": "tc-002",
         "tool_name": "create_issue",
@@ -86,7 +78,7 @@ def test_dispatch_write_tool_returns_tool_result_with_success():
         "data": {"issue_key": "PROJ-201", "url": "https://fake.atlassian.net/browse/PROJ-201"},
     }
 
-    registry = _make_registry()
+    registry = _make_registry(fake_credentials, credentials_path)
     with patch("tools.jira.registry.create_issue", return_value=mock_script_result) as mock_fn:
         result = registry.dispatch(tool_call)
 
@@ -97,7 +89,7 @@ def test_dispatch_write_tool_returns_tool_result_with_success():
     assert result["data"] == mock_script_result["data"]
 
 
-def test_dispatch_unknown_tool_returns_failure_tool_result():
+def test_dispatch_unknown_tool_returns_failure_tool_result(credentials_path, fake_credentials):
     tool_call = {
         "tool_call_id": "tc-003",
         "tool_name": "nonexistent_tool",
@@ -106,7 +98,7 @@ def test_dispatch_unknown_tool_returns_failure_tool_result():
         "status": "approved",
     }
 
-    registry = _make_registry()
+    registry = _make_registry(fake_credentials, credentials_path)
     result = registry.dispatch(tool_call)
 
     assert result["tool_call_id"] == "tc-003"

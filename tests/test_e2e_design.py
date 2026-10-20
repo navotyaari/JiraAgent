@@ -1,6 +1,5 @@
 from unittest.mock import MagicMock, patch, mock_open
 
-from config.manager import Config
 from ai.claude import ClaudeAdapter
 from agents.design.steps.start import StartStep
 from agents.design.steps.mvp import MvpStep
@@ -11,17 +10,6 @@ from agents.design.steps.tasks import TasksStep
 from agents.design.steps.cursor_prompts import CursorPromptsStep
 from agents.design.pipeline import Pipeline
 from agents.design.task_creator import TaskCreator
-
-
-CREDENTIALS_PATH = "~/.jira-agent/credentials"
-
-FAKE_CONFIG = Config(
-    jira_base_url="https://fake.atlassian.net",
-    credentials_path=CREDENTIALS_PATH,
-    ai_provider="claude",
-    ai_model="claude-sonnet-4-6",
-    default_project_key="PROJ",
-)
 
 
 def _sdk_text_response(text: str):
@@ -44,7 +32,9 @@ def _sdk_create_file_response(tool_call_id: str, path: str, content: str):
     return resp
 
 
-def test_pipeline_runs_start_step_and_advances_then_task_creator_creates_issues(tmp_path):
+def test_pipeline_runs_start_step_and_advances_then_task_creator_creates_issues(
+    tmp_path, credentials_path, fake_config
+):
     tasks_md = tmp_path / "tasks.md"
     tasks_md.write_text(
         "### TS-01: Set up project structure\n\n"
@@ -73,7 +63,7 @@ def test_pipeline_runs_start_step_and_advances_then_task_creator_creates_issues(
         mock_sdk_client = mock_anthropic_class.return_value
         mock_sdk_client.messages.create.side_effect = sdk_responses
 
-        ai_provider = ClaudeAdapter(FAKE_CONFIG)
+        ai_provider = ClaudeAdapter(fake_config)
         steps = [
             StartStep(ai_provider, file_registry),
             MvpStep(ai_provider, file_registry),
@@ -113,12 +103,12 @@ def test_pipeline_runs_start_step_and_advances_then_task_creator_creates_issues(
     mock_issue_result = {"success": True, "data": {"issue_key": "PROJ-201"}}
     with patch("agents.design.task_creator.create_issue", return_value=mock_issue_result) as mock_create:
         with patch("builtins.input", return_value="y"):
-            creator = TaskCreator("PROJ", CREDENTIALS_PATH)
+            creator = TaskCreator("PROJ", credentials_path)
             created_keys = creator.run(str(tasks_md))
 
     assert "PROJ-201" in created_keys
     mock_create.assert_called_once_with(
-        CREDENTIALS_PATH,
+        credentials_path,
         project_key="PROJ",
         summary="Set up project structure",
         description="Create the initial directory layout and configuration files.",

@@ -1,16 +1,8 @@
 from unittest.mock import MagicMock, patch
 
-from config.manager import Config
 from ai.base import AIResponse, ToolCallProposal
 from ai.claude import ClaudeAdapter
 
-
-FAKE_CONFIG = Config(
-    jira_base_url="https://fake.atlassian.net",
-    credentials_path="~/.jira-agent/credentials",
-    ai_provider="claude",
-    ai_model="claude-3-5-sonnet-20241022",
-)
 
 FAKE_TOOLS = [
     {
@@ -45,13 +37,13 @@ def _make_sdk_response(blocks: list) -> MagicMock:
     return response
 
 
-def test_text_response_returns_ai_response_with_text_and_empty_tool_calls():
+def test_text_response_returns_ai_response_with_text_and_empty_tool_calls(fake_config):
     sdk_response = _make_sdk_response([_make_text_block("Hello, I can help with that.")])
 
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
         mock_client = mock_anthropic_class.return_value
         mock_client.messages.create.return_value = sdk_response
-        adapter = ClaudeAdapter(FAKE_CONFIG)
+        adapter = ClaudeAdapter(fake_config)
 
         result = adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
 
@@ -60,7 +52,7 @@ def test_text_response_returns_ai_response_with_text_and_empty_tool_calls():
     assert result.tool_calls == []
 
 
-def test_tool_call_response_returns_ai_response_with_tool_call_proposal():
+def test_tool_call_response_returns_ai_response_with_tool_call_proposal(fake_config):
     arguments = {"project_key": "PROJ", "summary": "Fix bug"}
     sdk_response = _make_sdk_response(
         [_make_tool_use_block("tc-001", "create_issue", arguments)]
@@ -69,7 +61,7 @@ def test_tool_call_response_returns_ai_response_with_tool_call_proposal():
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
         mock_client = mock_anthropic_class.return_value
         mock_client.messages.create.return_value = sdk_response
-        adapter = ClaudeAdapter(FAKE_CONFIG)
+        adapter = ClaudeAdapter(fake_config)
 
         result = adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
 
@@ -83,28 +75,28 @@ def test_tool_call_response_returns_ai_response_with_tool_call_proposal():
     assert proposal.arguments == arguments
 
 
-def test_model_string_from_config_is_passed_to_sdk():
+def test_model_string_from_config_is_passed_to_sdk(fake_config):
     sdk_response = _make_sdk_response([_make_text_block("ok")])
 
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
         mock_client = mock_anthropic_class.return_value
         mock_client.messages.create.return_value = sdk_response
-        adapter = ClaudeAdapter(FAKE_CONFIG)
+        adapter = ClaudeAdapter(fake_config)
 
         adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
 
     sent_kwargs = mock_client.messages.create.call_args.kwargs
-    assert sent_kwargs["model"] == FAKE_CONFIG.ai_model
+    assert sent_kwargs["model"] == fake_config.ai_model
 
 
-def test_system_prompt_is_passed_as_system_kwarg_when_provided():
+def test_system_prompt_is_passed_as_system_kwarg_when_provided(fake_config):
     sdk_response = _make_sdk_response([_make_text_block("ok")])
     system_prompt = "You are a Jira assistant."
 
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
         mock_client = mock_anthropic_class.return_value
         mock_client.messages.create.return_value = sdk_response
-        adapter = ClaudeAdapter(FAKE_CONFIG, system_prompt=system_prompt)
+        adapter = ClaudeAdapter(fake_config, system_prompt=system_prompt)
 
         adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
 
@@ -112,13 +104,13 @@ def test_system_prompt_is_passed_as_system_kwarg_when_provided():
     assert sent_kwargs["system"] == system_prompt
 
 
-def test_system_kwarg_is_absent_when_no_system_prompt_given():
+def test_system_kwarg_is_absent_when_no_system_prompt_given(fake_config):
     sdk_response = _make_sdk_response([_make_text_block("ok")])
 
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
         mock_client = mock_anthropic_class.return_value
         mock_client.messages.create.return_value = sdk_response
-        adapter = ClaudeAdapter(FAKE_CONFIG)
+        adapter = ClaudeAdapter(fake_config)
 
         adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
 
@@ -126,7 +118,7 @@ def test_system_kwarg_is_absent_when_no_system_prompt_given():
     assert "system" not in sent_kwargs
 
 
-def test_neutral_messages_are_mapped_to_anthropic_format():
+def test_neutral_messages_are_mapped_to_anthropic_format(fake_config):
     neutral_messages = [
         {"role": "user", "content": "List all projects", "tool_call_id": None},
         {"role": "assistant", "content": "Sure, let me check.", "tool_call_id": None},
@@ -136,7 +128,7 @@ def test_neutral_messages_are_mapped_to_anthropic_format():
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
         mock_client = mock_anthropic_class.return_value
         mock_client.messages.create.return_value = sdk_response
-        adapter = ClaudeAdapter(FAKE_CONFIG)
+        adapter = ClaudeAdapter(fake_config)
 
         adapter.send(neutral_messages, FAKE_TOOLS)
 
