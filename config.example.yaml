@@ -1,0 +1,19 @@
+# Jira Agent configuration example.
+# Copy this file to ~/.jira-agent/config.yaml and fill in your values.
+
+# Base URL of your Jira Cloud instance.
+jira_base_url: "https://your-org.atlassian.net"
+
+# Project key used when you do not specify one in your request. Optional.
+default_project_key: "PROJ"
+
+# Path to your credentials file.
+# The agent never reads this file directly — only the Jira tool scripts do.
+# Tool scripts consume credentials internally and must never include them in their output.
+credentials_path: "~/.jira-agent/credentials"
+
+# AI provider identifier.
+ai_provider: "claude"
+
+# Model identifier passed to the AI provider.
+ai_model: "claude-sonnet-4-6"
