@@ -97,6 +97,35 @@ def test_model_string_from_config_is_passed_to_sdk():
     assert sent_kwargs["model"] == FAKE_CONFIG.ai_model
 
 
+def test_system_prompt_is_passed_as_system_kwarg_when_provided():
+    sdk_response = _make_sdk_response([_make_text_block("ok")])
+    system_prompt = "You are a Jira assistant."
+
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+        mock_client = mock_anthropic_class.return_value
+        mock_client.messages.create.return_value = sdk_response
+        adapter = ClaudeAdapter(FAKE_CONFIG, system_prompt=system_prompt)
+
+        adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
+
+    sent_kwargs = mock_client.messages.create.call_args.kwargs
+    assert sent_kwargs["system"] == system_prompt
+
+
+def test_system_kwarg_is_absent_when_no_system_prompt_given():
+    sdk_response = _make_sdk_response([_make_text_block("ok")])
+
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+        mock_client = mock_anthropic_class.return_value
+        mock_client.messages.create.return_value = sdk_response
+        adapter = ClaudeAdapter(FAKE_CONFIG)
+
+        adapter.send(FAKE_MESSAGES, FAKE_TOOLS)
+
+    sent_kwargs = mock_client.messages.create.call_args.kwargs
+    assert "system" not in sent_kwargs
+
+
 def test_neutral_messages_are_mapped_to_anthropic_format():
     neutral_messages = [
         {"role": "user", "content": "List all projects", "tool_call_id": None},

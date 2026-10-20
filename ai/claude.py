@@ -1,0 +1,46 @@
+import anthropic
+
+from ai.base import AIProvider, AIResponse, ToolCallProposal
+from config.manager import Config
+
+_MAX_TOKENS = 4096
+
+
+class ClaudeAdapter(AIProvider):
+    def __init__(self, config: Config, system_prompt: str | None = None) -> None:
+        super().__init__(system_prompt)
+        self._client = anthropic.Anthropic()
+        self._model = config.ai_model
+
+    def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
+        kwargs: dict = dict(
+            model=self._model,
+            messages=_to_anthropic_messages(messages),
+            tools=tools,
+            max_tokens=_MAX_TOKENS,
+        )
+        if system_prompt:
+            kwargs["system"] = system_prompt
+        response = self._client.messages.create(**kwargs)
+        return _to_ai_response(response)
+
+
+def _to_anthropic_messages(messages: list) -> list:
+    return [{"role": msg["role"], "content": msg["content"]} for msg in messages]
+
+
+def _to_ai_response(response) -> AIResponse:
+    text_parts = [block.text for block in response.content if block.type == "text"]
+    tool_calls = [
+        ToolCallProposal(
+            tool_call_id=block.id,
+            tool_name=block.name,
+            arguments=block.input,
+        )
+        for block in response.content
+        if block.type == "tool_use"
+    ]
+    return AIResponse(
+        text="\n".join(text_parts) if text_parts else None,
+        tool_calls=tool_calls,
+    )
