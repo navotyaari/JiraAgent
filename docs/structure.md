@@ -62,6 +62,7 @@ JiraAgent/
 │   │       ├── assign_issue.py
 │   │       └── link_issues.py
 │   └── files/                   # MD file scripts — design agent only
+│       ├── server.py            # MCP server — exposes create_file and edit_file over stdio
 │       ├── create_file.py
 │       └── edit_file.py
 │
