@@ -4,6 +4,7 @@ import sys
 
 from config.manager import load_config, ConfigError
 from ai.factory import make_adapter
+from ai.mcp_client import MCPClient
 from tools.files.registry import FileRegistry
 from agents.design.steps.all_steps import (
     StartStep,
@@ -19,6 +20,8 @@ from agents.design.task_creator import TaskCreator
 
 _DEFAULT_CONFIG_PATH = "~/.jira-agent/config.yaml"
 _TASKS_MD_PATH = "docs/tasks.md"
+_FILES_SERVER_SCRIPT = "tools/files/server.py"
+_JIRA_SERVER_SCRIPT = "tools/jira/server.py"
 
 
 def _parse_args() -> argparse.Namespace:
@@ -42,26 +45,47 @@ def main() -> None:
         print(f"Config file not found: {os.path.expanduser(args.config)}")
         sys.exit(1)
 
-    ai_provider = make_adapter(config)
-    file_registry = FileRegistry()
+    files_client = MCPClient(_FILES_SERVER_SCRIPT)
+    jira_client = MCPClient(_JIRA_SERVER_SCRIPT, [config.credentials_path])
 
-    steps = [
-        StartStep(ai_provider, file_registry),
-        MvpStep(ai_provider, file_registry),
-        ArchitectureStep(ai_provider, file_registry),
-        DataModelStep(ai_provider, file_registry),
-        StructureStep(ai_provider, file_registry),
-        TasksStep(ai_provider, file_registry),
-        CursorPromptsStep(ai_provider, file_registry),
-    ]
-    pipeline = Pipeline(steps)
-    task_creator = TaskCreator(
-        project_key=config.default_project_key or "",
-        credentials_path=config.credentials_path,
-    )
+    try:
+        files_client.connect()
+    except Exception as exc:
+        print(f"Failed to start files MCP server: {exc}")
+        sys.exit(1)
 
-    print("Design agent ready. Type 'exit' to quit.\n")
-    _run_loop(pipeline, task_creator, steps)
+    try:
+        jira_client.connect()
+    except Exception as exc:
+        files_client.shutdown()
+        print(f"Failed to start Jira MCP server: {exc}")
+        sys.exit(1)
+
+    try:
+        ai_provider = make_adapter(config)
+        file_registry = FileRegistry()
+
+        steps = [
+            StartStep(ai_provider, file_registry, mcp_client=files_client),
+            MvpStep(ai_provider, file_registry, mcp_client=files_client),
+            ArchitectureStep(ai_provider, file_registry, mcp_client=files_client),
+            DataModelStep(ai_provider, file_registry, mcp_client=files_client),
+            StructureStep(ai_provider, file_registry, mcp_client=files_client),
+            TasksStep(ai_provider, file_registry, mcp_client=files_client),
+            CursorPromptsStep(ai_provider, file_registry, mcp_client=files_client),
+        ]
+        pipeline = Pipeline(steps)
+        task_creator = TaskCreator(
+            project_key=config.default_project_key or "",
+            credentials_path=config.credentials_path,
+            jira_mcp_client=jira_client,
+        )
+
+        print("Design agent ready. Type 'exit' to quit.\n")
+        _run_loop(pipeline, task_creator, steps)
+    finally:
+        files_client.shutdown()
+        jira_client.shutdown()
 
 
 def _run_loop(pipeline: Pipeline, task_creator: TaskCreator, steps: list) -> None:
