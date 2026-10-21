@@ -172,6 +172,45 @@ def test_mcp_edit_file_forwarded_to_execute():
     assert step.is_complete() is False
 
 
+# --- system_prompt placement tests (TS-75) ---
+
+
+def test_run_turn_passes_system_prompt_as_kwarg_to_send():
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text="response", tool_calls=[])
+    step = _make_step(ai_provider=mock_ai)
+
+    step.run_turn("hello")
+
+    assert mock_ai.send.call_args.kwargs.get("system_prompt") == SYSTEM_PROMPT
+
+
+def test_run_turn_does_not_include_system_role_in_messages_passed_to_send():
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text="response", tool_calls=[])
+    step = _make_step(ai_provider=mock_ai)
+
+    step.run_turn("hello")
+
+    messages_sent = mock_ai.send.call_args.args[0]
+    roles = [m["role"] for m in messages_sent]
+    assert "system" not in roles
+
+
+def test_state_history_contains_no_system_role_message_after_full_turn():
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text="response", tool_calls=[])
+    step = _make_step(ai_provider=mock_ai)
+
+    step.run_turn("hello")
+
+    roles = [m["role"] for m in step._state.get_history()]
+    assert "system" not in roles
+
+
+# ---
+
+
 def test_mcp_execution_error_appends_structured_error_to_state():
     proposal = ToolCallProposal(
         tool_call_id="tc-003",
