@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock, patch
 
 from ai.base import AIProvider, AIResponse, ToolCallProposal
@@ -96,3 +97,75 @@ def test_tool_result_is_included_in_messages_for_next_ai_call():
     tool_result_entries = [m for m in second_call_messages if m["role"] == "tool_result"]
     assert len(tool_result_entries) == 1
     assert tool_result_entries[0]["tool_call_id"] == "tc-001"
+
+
+# --- MCP client tests (TS-56) ---
+# These tests are expected to fail until TS-57 implements mcp_client support.
+
+def _make_mcp_orchestrator():
+    mock_ai = MagicMock(spec=AIProvider)
+    mock_registry = MagicMock()
+    mock_registry.get_schemas.return_value = []
+    actual_state = MagicMock(spec=StateManager)
+    mock_confirm = MagicMock()
+    mock_mcp_client = MagicMock()
+    orchestrator = Orchestrator(
+        mock_ai, mock_registry, actual_state, mock_confirm, mcp_client=mock_mcp_client
+    )
+    return orchestrator, mock_ai, mock_mcp_client, actual_state, mock_confirm
+
+
+def test_mcp_read_tool_forwarded_to_execute_without_confirmation():
+    orchestrator, mock_ai, mock_mcp_client, _, mock_confirm = _make_mcp_orchestrator()
+    mock_ai.send.side_effect = [READ_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_mcp_client.is_write.return_value = False
+    mock_mcp_client.execute.return_value = {"success": True, "data": []}
+
+    orchestrator.run_turn("List projects")
+
+    mock_confirm.assert_not_called()
+    mock_mcp_client.execute.assert_called_once_with("list_projects", {})
+
+
+def test_mcp_write_tool_confirmed_calls_execute():
+    orchestrator, mock_ai, mock_mcp_client, _, mock_confirm = _make_mcp_orchestrator()
+    mock_ai.send.side_effect = [WRITE_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_mcp_client.is_write.return_value = True
+    mock_confirm.return_value = "approved"
+    mock_mcp_client.execute.return_value = {"success": True, "data": {"issue_key": "PROJ-1"}}
+
+    orchestrator.run_turn("Create an issue")
+
+    mock_confirm.assert_called_once()
+    mock_mcp_client.execute.assert_called_once_with(
+        "create_issue", {"project_key": "PROJ", "summary": "Fix bug"}
+    )
+
+
+def test_mcp_write_tool_rejected_skips_execute_and_notifies_model():
+    orchestrator, mock_ai, mock_mcp_client, mock_state, mock_confirm = _make_mcp_orchestrator()
+    mock_ai.send.side_effect = [WRITE_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_mcp_client.is_write.return_value = True
+    mock_confirm.return_value = "rejected"
+
+    orchestrator.run_turn("Create an issue")
+
+    mock_mcp_client.execute.assert_not_called()
+    mock_state.append_tool_result.assert_called_once()
+    rejection_content = mock_state.append_tool_result.call_args.args[0]
+    assert "reject" in rejection_content.lower()
+
+
+def test_mcp_execution_error_appends_structured_error_to_state():
+    orchestrator, mock_ai, mock_mcp_client, mock_state, _ = _make_mcp_orchestrator()
+    mock_ai.send.side_effect = [READ_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_mcp_client.is_write.return_value = False
+    mock_mcp_client.execute.side_effect = RuntimeError("connection lost")
+
+    orchestrator.run_turn("List projects")
+
+    mock_state.append_tool_result.assert_called_once()
+    result_content = mock_state.append_tool_result.call_args.args[0]
+    result = json.loads(result_content)
+    assert result["success"] is False
+    assert "error_message" in result
