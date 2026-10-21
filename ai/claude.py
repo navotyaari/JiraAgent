@@ -7,16 +7,25 @@ _MAX_TOKENS = 4096
 
 
 class ClaudeAdapter(AIProvider):
-    def __init__(self, config: Config, system_prompt: str | None = None) -> None:
+    def __init__(
+        self,
+        config: Config,
+        system_prompt: str | None = None,
+        mcp_connection=None,
+    ) -> None:
         super().__init__(system_prompt)
         self._client = anthropic.Anthropic()
         self._model = config.ai_model
+        self._mcp_connection = mcp_connection
+        if mcp_connection is not None:
+            mcp_connection.connect()
 
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
+        effective_tools = self._mcp_connection.get_schemas() if self._mcp_connection else tools
         kwargs: dict = dict(
             model=self._model,
             messages=_to_anthropic_messages(messages),
-            tools=tools,
+            tools=effective_tools,
             max_tokens=_MAX_TOKENS,
         )
         if system_prompt:
