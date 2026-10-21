@@ -30,6 +30,7 @@ class Orchestrator:
                 print(response.text)
                 self._state.append_assistant(response.text)
                 return
+            self._state.append_tool_calls(response.tool_calls)
             for proposal in response.tool_calls:
                 self._handle_proposal(proposal)
 
