@@ -300,3 +300,67 @@ def test_format_messages_full_tool_turn_sequence_produces_valid_anthropic_messag
         "role": "user",
         "content": [{"type": "tool_result", "tool_use_id": "tc-042", "content": '{"issue_key": "PROJ-201"}'}],
     }
+
+
+# --- multi-tool bundling tests (TS-83) ---
+
+
+def test_format_messages_consecutive_tool_results_merged_into_single_user_message(fake_config):
+    proposal_1 = ToolCallProposal(tool_call_id="tc-001", tool_name="list_projects", arguments={})
+    proposal_2 = ToolCallProposal(tool_call_id="tc-002", tool_name="get_project", arguments={"key": "PROJ"})
+    adapter = _make_adapter(fake_config)
+    internal = [
+        {"role": "user", "content": "List and describe PROJ", "tool_call_id": None},
+        {"role": "assistant", "content": None, "tool_calls": [proposal_1, proposal_2], "tool_call_id": None},
+        {"role": "tool_result", "content": '{"data": []}', "tool_call_id": "tc-001"},
+        {"role": "tool_result", "content": '{"data": {"key": "PROJ"}}', "tool_call_id": "tc-002"},
+    ]
+    result = adapter._format_messages(internal)
+    assert len(result) == 3
+    assert result[2] == {
+        "role": "user",
+        "content": [
+            {"type": "tool_result", "tool_use_id": "tc-001", "content": '{"data": []}'},
+            {"type": "tool_result", "tool_use_id": "tc-002", "content": '{"data": {"key": "PROJ"}}'},
+        ],
+    }
+
+
+def test_format_messages_tool_results_from_separate_turns_are_not_merged(fake_config):
+    proposal_1 = ToolCallProposal(tool_call_id="tc-001", tool_name="list_projects", arguments={})
+    proposal_2 = ToolCallProposal(tool_call_id="tc-002", tool_name="create_issue", arguments={"summary": "Bug"})
+    adapter = _make_adapter(fake_config)
+    internal = [
+        {"role": "user", "content": "List projects", "tool_call_id": None},
+        {"role": "assistant", "content": None, "tool_calls": [proposal_1], "tool_call_id": None},
+        {"role": "tool_result", "content": '{"data": []}', "tool_call_id": "tc-001"},
+        {"role": "user", "content": "Create a bug issue", "tool_call_id": None},
+        {"role": "assistant", "content": None, "tool_calls": [proposal_2], "tool_call_id": None},
+        {"role": "tool_result", "content": '{"data": {"key": "PROJ-1"}}', "tool_call_id": "tc-002"},
+    ]
+    result = adapter._format_messages(internal)
+    assert len(result) == 6
+    assert result[2] == {
+        "role": "user",
+        "content": [{"type": "tool_result", "tool_use_id": "tc-001", "content": '{"data": []}'}],
+    }
+    assert result[5] == {
+        "role": "user",
+        "content": [{"type": "tool_result", "tool_use_id": "tc-002", "content": '{"data": {"key": "PROJ-1"}}'}],
+    }
+
+
+def test_format_messages_single_tool_result_produces_one_user_message_with_one_block(fake_config):
+    proposal = ToolCallProposal(tool_call_id="tc-001", tool_name="list_projects", arguments={})
+    adapter = _make_adapter(fake_config)
+    internal = [
+        {"role": "user", "content": "List projects", "tool_call_id": None},
+        {"role": "assistant", "content": None, "tool_calls": [proposal], "tool_call_id": None},
+        {"role": "tool_result", "content": '{"data": []}', "tool_call_id": "tc-001"},
+    ]
+    result = adapter._format_messages(internal)
+    assert len(result) == 3
+    assert result[2] == {
+        "role": "user",
+        "content": [{"type": "tool_result", "tool_use_id": "tc-001", "content": '{"data": []}'}],
+    }
