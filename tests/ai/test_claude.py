@@ -230,6 +230,53 @@ def test_format_messages_tool_result_produces_user_message_with_tool_result_bloc
     ]
 
 
+# --- system_prompt placement tests (TS-73) ---
+
+
+def test_send_with_system_prompt_passes_it_as_system_kwarg_to_api(fake_config):
+    sdk_response = _make_sdk_response([_make_text_block("ok")])
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+        mock_client = mock_anthropic_class.return_value
+        mock_client.messages.create.return_value = sdk_response
+        adapter = ClaudeAdapter(fake_config)
+        adapter.send(FAKE_MESSAGES, FAKE_TOOLS, system_prompt="You are a Jira assistant")
+
+    sent_kwargs = mock_client.messages.create.call_args.kwargs
+    assert sent_kwargs.get("system") == "You are a Jira assistant"
+
+
+def test_send_with_system_role_in_messages_does_not_pass_it_in_messages_array(fake_config):
+    messages_with_system = [
+        {"role": "system", "content": "You are a Jira assistant.", "tool_call_id": None},
+        {"role": "user", "content": "List projects", "tool_call_id": None},
+    ]
+    sdk_response = _make_sdk_response([_make_text_block("ok")])
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+        mock_client = mock_anthropic_class.return_value
+        mock_client.messages.create.return_value = sdk_response
+        adapter = ClaudeAdapter(fake_config)
+        adapter.send(messages_with_system, FAKE_TOOLS, system_prompt="You are a Jira assistant")
+
+    sent_messages = mock_client.messages.create.call_args.kwargs["messages"]
+    roles = [m["role"] for m in sent_messages]
+    assert "system" not in roles
+
+
+def test_send_with_system_prompt_none_omits_system_kwarg_from_api_call(fake_config):
+    sdk_response = _make_sdk_response([_make_text_block("ok")])
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+        mock_client = mock_anthropic_class.return_value
+        mock_client.messages.create.return_value = sdk_response
+        adapter = ClaudeAdapter(fake_config)
+        adapter.send(FAKE_MESSAGES, FAKE_TOOLS, system_prompt=None)
+
+    sent_kwargs = mock_client.messages.create.call_args.kwargs
+    assert "system" not in sent_kwargs or sent_kwargs.get("system") is None
+
+
+# ---
+
+
 def test_format_messages_full_tool_turn_sequence_produces_valid_anthropic_messages(fake_config):
     proposal = ToolCallProposal(
         tool_call_id="tc-042",
