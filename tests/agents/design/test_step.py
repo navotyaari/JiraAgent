@@ -74,16 +74,14 @@ def test_run_turn_after_complete_raises():
         step.run_turn("another turn")
 
 
-def test_system_prompt_is_included_in_messages_sent_to_ai():
+def test_system_prompt_is_passed_as_kwarg_to_send():
     mock_ai = MagicMock()
     mock_ai.send.return_value = AIResponse(text="response", tool_calls=[])
     step = _make_step(ai_provider=mock_ai)
 
     step.run_turn("create a document")
 
-    messages_sent = mock_ai.send.call_args.args[0]
-    all_content = " ".join(msg.get("content", "") for msg in messages_sent)
-    assert SYSTEM_PROMPT in all_content
+    assert mock_ai.send.call_args.kwargs.get("system_prompt") == SYSTEM_PROMPT
 
 
 def test_prompt_loaded_from_file(tmp_path):
@@ -102,9 +100,7 @@ def test_prompt_loaded_from_file(tmp_path):
 
     step.run_turn("create a document")
 
-    messages_sent = mock_ai.send.call_args.args[0]
-    all_content = " ".join(msg.get("content", "") for msg in messages_sent)
-    assert "You are a test assistant." in all_content
+    assert mock_ai.send.call_args.kwargs.get("system_prompt") == "You are a test assistant."
 
 
 def test_missing_prompt_file_raises_at_init():

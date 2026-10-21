@@ -59,8 +59,7 @@ class Step:
             self._first_turn_done = True
 
         self._state.append_user(user_input)
-        messages = [{"role": "system", "content": self._system_prompt}] + self._state.get_history()
-        response = self._ai.send(messages, self._registry.get_schemas())
+        response = self._ai.send(self._state.get_history(), self._registry.get_schemas(), system_prompt=self._system_prompt)
 
         if response.text:
             self._state.append_assistant(response.text)
