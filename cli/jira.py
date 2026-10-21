@@ -1,11 +1,13 @@
+import argparse
 import os
 import sys
 
-from config.manager import load_config, ConfigError
+from config.manager import load_config, Config, ConfigError
 from core.state import StateManager
 from agents.jira.confirmation import confirm
 from tools.jira.registry import Registry
 from ai.claude import ClaudeAdapter
+from ai.gemini import GeminiAdapter
 from agents.jira.orchestrator import Orchestrator
 
 _CONFIG_PATH = "~/.jira-agent/config.yaml"
@@ -15,6 +17,12 @@ _SYSTEM_PROMPT = (
     "Never invent issue keys, project names, or user information. "
     "If you cannot complete a request with the tools available, say so clearly."
 )
+
+
+def _make_adapter(config: Config, system_prompt: str):
+    if config.ai_provider == "gemini":
+        return GeminiAdapter(config, system_prompt=system_prompt)
+    return ClaudeAdapter(config, system_prompt=system_prompt)
 
 
 def main() -> None:
@@ -29,7 +37,7 @@ def main() -> None:
 
     state = StateManager()
     registry = Registry(config.credentials_path)
-    adapter = ClaudeAdapter(config, system_prompt=_SYSTEM_PROMPT)
+    adapter = _make_adapter(config, _SYSTEM_PROMPT)
     orchestrator = Orchestrator(adapter, registry, state, confirm)
 
     print("Jira agent ready. Type 'exit' to quit.")
