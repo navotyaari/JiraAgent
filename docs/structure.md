@@ -39,7 +39,8 @@ JiraAgent/
 │               └── cursor_prompts.md
 │
 ├── core/                        # Shared agent infrastructure
-│   └── state.py                 # StateManager — used by both agents
+│   ├── state.py                 # StateManager — used by both agents
+│   └── agent_loop.py            # AgentLoop — shared inner turn loop, used by both agents
 │
 ├── ai/                          # Shared AI provider abstraction
 │   ├── base.py                  # AIProvider abstract interface
@@ -108,8 +109,11 @@ JiraAgent/
 
 **Key layout decisions**
 
-- `core/state.py` is shared. Both agents maintain per-session conversation history using the
-  same StateManager. The design agent creates one StateManager instance per step.
+- `core/state.py` and `core/agent_loop.py` are shared. Both agents maintain per-session
+  conversation history using the same StateManager. Both agents run their inner turn loop
+  through the same AgentLoop, which accepts a `dispatch_tool` callback to allow different
+  gating behaviours without duplicating the loop logic. The design agent creates one
+  StateManager and one AgentLoop instance per step.
 
 - `tools/jira/server.py` is the Jira MCP server. It exposes all ten Jira scripts as MCP tools
   over stdio. Both agents connect to it: the Jira agent for all ten tools, the design agent's

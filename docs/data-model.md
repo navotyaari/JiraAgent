@@ -42,11 +42,13 @@ A single entry in the conversation history. The full history is passed to the AI
 | tool_call_id | string | No | Present on `tool_result` messages; references the originating ToolCall |
 | timestamp | datetime | Yes | When this message was created |
 
-**Constraint:** An `assistant` message must have either `content` or `tool_calls`, never both and never neither.
+**Constraint:** An `assistant` message must have at least one of `content` or `tool_calls`. Both can be present when the model returns text alongside tool calls in the same response (mixed response). Neither being present is invalid.
 
 **Relationships:** Many Messages belong to one Session. An `assistant` Message with `tool_calls` produces one or more ToolCall records. A `tool_result` Message references one ToolCall via `tool_call_id`.
 
 **Provider format conversion:** Each AI provider implements a `_format_messages` method that converts this internal list to its own API format. For example, Anthropic maps `assistant` tool_calls to a content block of type `tool_use`, and `tool_result` to a `user` message with a `tool_result` content block. OpenAI maps them differently. Neither format leaks into the internal representation.
+
+**Multi-tool bundling:** When the model proposes multiple tool calls in one turn, the internal history stores one `assistant` message with multiple entries in `tool_calls`, followed by one `tool_result` message per call. When `_format_messages` converts to Anthropic wire format, all consecutive `tool_result` messages that follow a single `assistant` tool_use message must be bundled into one `user` message containing multiple `tool_result` content blocks. Sending them as separate `user` messages is invalid — the Anthropic API rejects consecutive messages with the same role.
 
 **Examples:**
 
@@ -60,11 +62,11 @@ tool_call_id: (none)
 timestamp:    2026-10-20T10:15:00Z
 ```
 
-Assistant proposing a tool call:
+Assistant proposing a tool call (with accompanying text — mixed response):
 ```
 message_id:   msg-002
 role:         assistant
-content:      (none)
+content:      "I'll create that ticket now."
 tool_calls:   [ tc-042 ]
 tool_call_id: (none)
 timestamp:    2026-10-20T10:15:01Z

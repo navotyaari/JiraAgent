@@ -48,24 +48,50 @@ Agent Orchestrator, and renders responses back to the terminal. Shuts down MCP s
 on exit or Ctrl+C.
 
 ## Agent Orchestrator
-The central coordination component. Receives user input, loads session state, invokes the AI
-Adapter with the current context and available tools, receives proposed tool calls from the
-model, routes write calls through the Confirmation Handler, and executes approved calls via the
-MCP client. Updates state after each turn.
+The central coordination component for the Jira agent. Receives user input, loads session
+state, and delegates the turn loop to the AgentLoop with a confirmation-gated dispatch
+callback. The Orchestrator's callback routes read calls directly to the Jira MCP client and
+write calls through the Confirmation Handler before execution.
+
+The Orchestrator passes its system prompt via the `system_prompt` parameter on every AI Adapter
+call. It never injects a system message into the conversation history.
+
+## AgentLoop
+A shared component used by both agents. Owns the inner loop that runs on each user turn:
+
+1. Sends conversation history, tool schemas, system prompt, and current input to the AI Adapter.
+2. Renders any text content in the response to the CLI immediately.
+3. If the response also contains tool calls, stores the assistant tool_use message in state,
+   invokes the caller-provided `dispatch_tool` callback for each call, and bundles all results
+   into state. Text and tool calls are not mutually exclusive — both can be present in the same
+   response. Steps 2 and 3 are always applied independently to the same response object.
+4. If the response contained tool calls, loops back to step 1 with updated history.
+   If the response contained no tool calls, exits the loop.
+5. Returns the final text response to the caller.
+
+The `dispatch_tool` callback is the only thing that differs between agents: the Jira agent's
+callback applies confirmation gating; the design agent's callback dispatches directly. The loop
+logic itself is identical and lives in one place.
 
 ## AI Provider Adapter
 An abstraction layer over the AI model API. Connects to an MCP server at session start to
 discover available tool schemas, then passes them to the model on every turn. Accepts a
-conversation history and a user message. Returns the model's response, including any proposed
-tool calls. The Claude API is the concrete implementation for the MVP. The adapter interface is
-defined independently of the provider so that a future provider can be substituted by
-implementing the same interface.
+conversation history, a system prompt, and the current input. Returns the model's response,
+which may contain text, tool calls, or both simultaneously. The Claude API is the concrete
+implementation for the MVP. The adapter interface is defined independently of the provider so
+that a future provider can be substituted by implementing the same interface.
 
 ## Confirmation Handler
-Intercepts all write tool calls proposed by the model before execution. Formats each proposed
-action as a human-readable description and presents it to the user. Waits for explicit approval
-or rejection. Approved calls are forwarded to the MCP client for execution. Rejected calls are
-reported back to the model as user feedback. Read tool calls bypass this handler entirely.
+Intercepts write tool calls proposed by the model before execution. When the model proposes
+multiple tool calls in one turn, each call is handled independently:
+
+- Approved calls are forwarded to the Jira MCP client for execution.
+- Rejected calls produce a rejection result without executing.
+
+After all calls in the turn are resolved, all results — both executed and rejected — are bundled
+into a single response sent back to the model. This ensures the conversation history remains
+valid regardless of the mix of approvals and rejections. Read tool calls bypass this handler
+entirely.
 
 ## MCP Servers
 Two stdio MCP servers expose the project's tools to the agents:
@@ -124,43 +150,46 @@ CLI Interface (Jira MCP server already running)
     v
 Agent Orchestrator
     |-- loads session state (State Manager)
-    |-- sends [history + tools + input] to AI Provider Adapter
+    |-- constructs confirmation-gated dispatch_tool callback
+    |
+    v
+AgentLoop (shared)
+    |-- receives: history, tools, input, system_prompt, dispatch_tool callback
+    |
+    [inner loop — repeats until response has no tool calls]
+    |
+    |-- sends [history + tools + input + system_prompt] to AI Provider Adapter
     |   (tool schemas discovered from Jira MCP server at session start)
     |
     v
 AI Provider Adapter (Claude API)
-    |-- returns: text response or proposed tool calls
+    |-- returns: text, tool calls, or both
+    |
+    v
+AgentLoop
+    |   [steps 1 and 2 both apply to the same response — not mutually exclusive]
+    |
+    |-- (1) if text in response: render to CLI immediately
+    |
+    |-- (2) if tool calls in response:
+    |   |-- store assistant tool_use message in state (append_tool_calls)
+    |   |
+    |   |-- for each tool call in the turn, invoke dispatch_tool callback:
+    |   |   +-- if read: forward to Jira MCP server, collect result
+    |   |   +-- if write: route to Confirmation Handler
+    |   |           |-- formats human-readable action summary
+    |   |           |-- presents to user via CLI
+    |   |           +-- if approved: execute via Jira MCP, collect result
+    |   |           +-- if rejected: collect rejection result (not executed)
+    |   |
+    |   |-- bundle ALL results for this turn into state as tool_result messages
+    |   |-- loop back to AI Provider with updated history
+    |
+    |-- (3) if no tool calls in response: exit inner loop, return final text to Orchestrator
     |
     v
 Agent Orchestrator
-    |
-    +-- if text response: render to CLI, wait for next input
-    |
-    +-- if tool call (read): forward to Jira MCP server via MCP client
-    |       |
-    |       v
-    |   Jira MCP Server --> Jira Script --> Jira Cloud --> returns result
-    |       |
-    |       v
-    |   result appended to conversation history
-    |
-    +-- if tool call (write): route to Confirmation Handler
-            |
-            v
-        Confirmation Handler
-            |-- formats human-readable action summary
-            |-- presents to user via CLI
-            |
-            +-- if approved: forward to Jira MCP server via MCP client
-            |       |
-            |       v
-            |   Jira MCP Server --> Jira Script --> Jira Cloud --> returns result
-            |       |
-            |       v
-            |   result appended to history, State Manager updated
-            |
-            +-- if rejected: rejection recorded in history,
-                             model informed, loop continues
+    |-- waits for next user input
 ```
 
 ## Design Agent
@@ -171,36 +200,86 @@ CLI Interface
     |-- Jira MCP server available for task creation
     |
     v
-Pipeline
-    |-- activates first step (StartStep)
+Pipeline — startup
+    |
+    +-- if no output files exist:
+    |       start fresh (step 1 active)
+    |
+    +-- if some output files exist:
+    |       show completed steps to user
+    |       prompt: "Resume (continue from step N), or restart from an earlier step?"
+    |       |
+    |       +-- resume:
+    |       |       mark steps 1..N-1 as skipped
+    |       |       load their output files as accumulated context
+    |       |       set active step = first incomplete step
+    |       |
+    |       +-- restart from step K:
+    |               load steps 1..K-1 output files as accumulated context
+    |               call provide_context on step K through last step
+    |               set active step = step K
+    |               (output files for steps K onward are overwritten when those steps complete)
     |
     v
 Base Step (active step)
-    |-- loads system prompt from prompt file
-    |-- sends [history + file tools + input] to AI Provider Adapter
-    |   (tool schemas: create_file, edit_file from Files MCP server)
+    |-- loads system prompt from prompt_file at init
     |
-    v
-AI Provider Adapter (Claude API)
-    |-- returns: text response or file tool call
+    [provide_context(docs) — called by Pipeline before step becomes active]
+    |-- if docs non-empty:
+    |       injects synthetic conversation turn into this step's history:
+    |         user message:      "Previous steps produced the following documents:\n<docs>"
+    |         assistant message: "I've reviewed the previous steps' output. I'm ready."
+    |-- if docs empty (first step or fresh start): no-op
     |
-    v
-Base Step
-    +-- if text response: render to CLI, wait for next input
-    +-- if tool call: forward to Files MCP server (no confirmation)
-            |
-            v
-        Files MCP Server --> File Script --> writes/edits .md file
-            |
-            v
-        result appended to step history
+    [user turn loop — step waits for user input]
+    |
+    User input
+        |
+        +-- if user types "done":
+        |       step marks itself complete, exits user turn loop
+        |       control returns to Pipeline
+        |
+        v
+    AgentLoop (shared)
+        |-- receives: history, file tools, user_input, system_prompt, direct dispatch_tool
+        |
+        [inner loop — repeats until response has no tool calls]
+        |
+        |-- sends [history + file tools + user_input + system_prompt] to AI Provider Adapter
+        |
+        v
+    AI Provider Adapter (Claude API)
+        |-- returns: text, tool calls, or both
+        |
+        v
+    AgentLoop
+        |   [steps 1 and 2 both apply to the same response — not mutually exclusive]
+        |
+        |-- (1) if text in response: render to CLI immediately
+        |
+        |-- (2) if tool calls in response:
+        |   |-- store assistant tool_use message in state (append_tool_calls)
+        |   |-- for each tool call, invoke dispatch_tool callback:
+        |   |       forward to Files MCP server (no confirmation)
+        |   |           |
+        |   |           v
+        |   |       Files MCP Server --> File Script --> writes/edits .md file
+        |   |
+        |   |-- bundle ALL results into state as tool_result messages
+        |   |-- loop back to AI Provider with updated history
+        |
+        |-- (3) if no tool calls in response: exit inner loop, return final text to Base Step
+        |
+        v
+    Base Step
+        |-- wait for next user input or "done"
 
-    [step marks itself complete]
+    [step completes when user types "done"]
     |
     v
 Pipeline
     |-- reads completed step's output file
-    |-- appends content to accumulated context
+    |-- appends content to accumulated context list
     |-- calls next_step.provide_context(accumulated_context)
     |-- advances active step pointer
     |
