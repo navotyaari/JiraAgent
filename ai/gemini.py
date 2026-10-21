@@ -59,7 +59,8 @@ class GeminiAdapter(AIProvider):
                 contents.append({"role": "user", "parts": [{"text": msg["content"]}]})
                 i += 1
             elif role == "assistant":
-                contents.append({"role": "model", "parts": [{"text": msg["content"]}]})
+                if msg.get("content") is not None:
+                    contents.append({"role": "model", "parts": [{"text": msg["content"]}]})
                 i += 1
             elif role == "tool_result":
                 # Collect all consecutive tool_results — they came from the same model turn.
