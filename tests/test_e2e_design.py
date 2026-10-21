@@ -65,7 +65,8 @@ def test_pipeline_runs_start_step_and_advances_then_task_creator_creates_issues(
           for r in (_sdk_create_file_response(tc_id, path, content), done)],
     ]
 
-    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class, \
+         patch("os.path.exists", return_value=False):
         mock_sdk_client = mock_anthropic_class.return_value
         mock_sdk_client.messages.create.side_effect = sdk_responses
 

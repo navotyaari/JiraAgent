@@ -142,6 +142,21 @@ def test_mcp_write_tool_confirmed_calls_execute():
     )
 
 
+def test_write_tool_call_rejected_result_has_success_true_and_rejected_flag_not_error():
+    orchestrator, mock_ai, mock_registry, mock_state, mock_confirm = _make_orchestrator()
+    mock_ai.send.side_effect = [WRITE_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_registry.is_write.return_value = True
+    mock_confirm.return_value = "rejected"
+
+    orchestrator.run_turn("Create an issue")
+
+    rejection_json = mock_state.append_tool_result.call_args.args[0]
+    rejection = json.loads(rejection_json)
+    assert rejection["success"] is True
+    assert rejection.get("rejected") is True
+    assert "error_message" not in rejection
+
+
 def test_mcp_write_tool_rejected_skips_execute_and_notifies_model():
     orchestrator, mock_ai, mock_mcp_client, mock_state, mock_confirm = _make_mcp_orchestrator()
     mock_ai.send.side_effect = [WRITE_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]

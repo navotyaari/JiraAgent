@@ -43,7 +43,7 @@ class Orchestrator:
                 else self._registry.is_write(proposal.tool_name)
             )
             if is_write and self._confirm(proposal) == "rejected":
-                return {"success": False, "error_message": "Rejected by user."}
+                return {"success": True, "rejected": True, "reason": "rejected by user"}
             print(f"Calling {proposal.tool_name}...", flush=True)
             if self._mcp_client is not None:
                 try:
