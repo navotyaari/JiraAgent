@@ -9,11 +9,11 @@ _PROVIDERS: dict[str, type[AIProvider]] = {
 }
 
 
-def make_adapter(config: Config, system_prompt: str | None = None) -> AIProvider:
+def make_adapter(config: Config, system_prompt: str | None = None, mcp_connection=None) -> AIProvider:
     provider_class = _PROVIDERS.get(config.ai_provider)
     if provider_class is None:
         raise ValueError(
             f"Unknown ai_provider '{config.ai_provider}'. "
             f"Valid options: {list(_PROVIDERS)}"
         )
-    return provider_class(config, system_prompt=system_prompt)
+    return provider_class(config, system_prompt=system_prompt, mcp_connection=mcp_connection)

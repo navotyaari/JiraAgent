@@ -10,7 +10,7 @@ from config.manager import Config
 
 
 class GeminiAdapter(AIProvider):
-    def __init__(self, config: Config, system_prompt: str | None = None) -> None:
+    def __init__(self, config: Config, system_prompt: str | None = None, mcp_connection=None) -> None:
         super().__init__(system_prompt)
         self._model_name = config.ai_model
         self._client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", ""))
