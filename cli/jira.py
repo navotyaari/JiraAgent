@@ -2,15 +2,14 @@ import argparse
 import os
 import sys
 
-from config.manager import load_config, Config, ConfigError
+from config.manager import load_config, ConfigError
 from core.state import StateManager
 from agents.jira.confirmation import confirm
 from tools.jira.registry import Registry
-from ai.claude import ClaudeAdapter
-from ai.gemini import GeminiAdapter
+from ai.factory import make_adapter
 from agents.jira.orchestrator import Orchestrator
 
-_CONFIG_PATH = "~/.jira-agent/config.yaml"
+_DEFAULT_CONFIG_PATH = "~/.jira-agent/config.yaml"
 
 _SYSTEM_PROMPT = (
     "You are a Jira assistant. Use the available tools to help the user manage their Jira projects. "
@@ -19,25 +18,26 @@ _SYSTEM_PROMPT = (
 )
 
 
-def _make_adapter(config: Config, system_prompt: str):
-    if config.ai_provider == "gemini":
-        return GeminiAdapter(config, system_prompt=system_prompt)
-    return ClaudeAdapter(config, system_prompt=system_prompt)
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Jira AI agent")
+    parser.add_argument("--config", default=_DEFAULT_CONFIG_PATH)
+    return parser.parse_args()
 
 
 def main() -> None:
+    args = _parse_args()
     try:
-        config = load_config(_CONFIG_PATH)
+        config = load_config(args.config)
     except ConfigError as exc:
         print(f"Configuration error: {exc}")
         sys.exit(1)
     except FileNotFoundError:
-        print(f"Config file not found: {os.path.expanduser(_CONFIG_PATH)}")
+        print(f"Config file not found: {os.path.expanduser(args.config)}")
         sys.exit(1)
 
     state = StateManager()
     registry = Registry(config.credentials_path)
-    adapter = _make_adapter(config, _SYSTEM_PROMPT)
+    adapter = make_adapter(config, _SYSTEM_PROMPT)
     orchestrator = Orchestrator(adapter, registry, state, confirm)
 
     print("Jira agent ready. Type 'exit' to quit.")

@@ -1,8 +1,9 @@
+import argparse
 import os
 import sys
 
 from config.manager import load_config, ConfigError
-from ai.claude import ClaudeAdapter
+from ai.factory import make_adapter
 from tools.files.registry import FileRegistry
 from agents.design.steps.all_steps import (
     StartStep,
@@ -16,21 +17,32 @@ from agents.design.steps.all_steps import (
 from agents.design.pipeline import Pipeline
 from agents.design.task_creator import TaskCreator
 
-_CONFIG_PATH = "~/.jira-agent/config.yaml"
+_DEFAULT_CONFIG_PATH = "~/.jira-agent/config.yaml"
 _TASKS_MD_PATH = "docs/tasks.md"
 
 
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Design agent")
+    parser.add_argument(
+        "--config",
+        default=_DEFAULT_CONFIG_PATH,
+        help=f"Path to config YAML (default: {_DEFAULT_CONFIG_PATH})",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = _parse_args()
     try:
-        config = load_config(_CONFIG_PATH)
+        config = load_config(args.config)
     except ConfigError as exc:
         print(f"Configuration error: {exc}")
         sys.exit(1)
     except FileNotFoundError:
-        print(f"Config file not found: {os.path.expanduser(_CONFIG_PATH)}")
+        print(f"Config file not found: {os.path.expanduser(args.config)}")
         sys.exit(1)
 
-    ai_provider = ClaudeAdapter(config)
+    ai_provider = make_adapter(config)
     file_registry = FileRegistry()
 
     steps = [
