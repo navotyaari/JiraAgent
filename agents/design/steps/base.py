@@ -1,6 +1,6 @@
-import json
 from pathlib import Path
 
+from core.agent_loop import AgentLoop
 from core.state import StateManager
 
 
@@ -58,30 +58,29 @@ class Step:
                 self._state.append_user(f"Context from previous steps:\n\n{doc}")
             self._first_turn_done = True
 
-        self._state.append_user(user_input)
-        response = self._ai.send(self._state.get_history(), self._registry.get_schemas(), system_prompt=self._system_prompt)
+        loop = AgentLoop(self._ai)
+        return loop.run(
+            self._state,
+            self._registry.get_schemas(),
+            user_input,
+            self._system_prompt,
+            self._make_dispatch_tool(),
+        )
 
-        if response.text:
-            self._state.append_assistant(response.text)
-            return response.text
-
-        for proposal in response.tool_calls:
-            self._dispatch(proposal)
-
-        return None
-
-    def _dispatch(self, proposal) -> None:
-        if self._mcp_client is not None:
-            try:
-                result = self._mcp_client.execute(proposal.tool_name, proposal.arguments)
-            except Exception as exc:
-                result = {"success": False, "error_message": str(exc)}
-        else:
-            result = self._registry.dispatch({
-                "tool_name": proposal.tool_name,
-                "tool_call_id": proposal.tool_call_id,
-                "arguments": proposal.arguments,
-            })
-        self._state.append_tool_result(json.dumps(result), tool_call_id=proposal.tool_call_id)
-        if proposal.tool_name == "create_file" and result.get("success"):
-            self._complete = True
+    def _make_dispatch_tool(self):
+        def dispatch_tool(proposal):
+            if self._mcp_client is not None:
+                try:
+                    result = self._mcp_client.execute(proposal.tool_name, proposal.arguments)
+                except Exception as exc:
+                    result = {"success": False, "error_message": str(exc)}
+            else:
+                result = self._registry.dispatch({
+                    "tool_name": proposal.tool_name,
+                    "tool_call_id": proposal.tool_call_id,
+                    "arguments": proposal.arguments,
+                })
+            if proposal.tool_name == "create_file" and result.get("success"):
+                self._complete = True
+            return result
+        return dispatch_tool

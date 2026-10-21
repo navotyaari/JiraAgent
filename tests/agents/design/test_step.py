@@ -49,7 +49,10 @@ def test_create_file_tool_call_marks_step_complete():
         arguments={"path": OUTPUT_PATH, "content": "# Draft\n\nContent."},
     )
     mock_ai = MagicMock()
-    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[proposal]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
 
     step = _make_step(ai_provider=mock_ai, tool_registry=_make_registry())
     step.run_turn("Write a document about authentication")
@@ -64,7 +67,10 @@ def test_run_turn_after_complete_raises():
         arguments={"path": OUTPUT_PATH, "content": "# Done"},
     )
     mock_ai = MagicMock()
-    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[proposal]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
 
     step = _make_step(ai_provider=mock_ai, tool_registry=_make_registry())
     step.run_turn("Write a document")
@@ -135,7 +141,10 @@ def test_mcp_create_file_forwarded_to_execute():
         arguments={"path": OUTPUT_PATH, "content": "# Draft"},
     )
     mock_ai = MagicMock()
-    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[proposal]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
     mock_mcp_client = MagicMock()
     mock_mcp_client.execute.return_value = {"success": True, "data": {"path": OUTPUT_PATH}}
 
@@ -155,7 +164,10 @@ def test_mcp_edit_file_forwarded_to_execute():
         arguments={"path": OUTPUT_PATH, "old_string": "old", "new_string": "new"},
     )
     mock_ai = MagicMock()
-    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[proposal]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
     mock_mcp_client = MagicMock()
     mock_mcp_client.execute.return_value = {"success": True, "data": {"path": OUTPUT_PATH}}
 
@@ -221,7 +233,10 @@ def test_mcp_execution_error_appends_structured_error_to_state():
         arguments={"path": OUTPUT_PATH, "content": "# Draft"},
     )
     mock_ai = MagicMock()
-    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[proposal]),
+        AIResponse(text="Error handled.", tool_calls=[]),
+    ]
     mock_mcp_client = MagicMock()
     mock_mcp_client.execute.side_effect = RuntimeError("disk full")
 

@@ -49,16 +49,20 @@ def test_pipeline_runs_start_step_and_advances_then_task_creator_creates_issues(
     file_registry.get_schemas.return_value = []
     file_registry.dispatch.return_value = {"success": True, "data": {"path": "docs/out.md"}}
 
-    # 8 SDK responses: 1 text + 1 create_file for StartStep, then 1 create_file each for 6 remaining steps
+    done = _sdk_text_response("Done.")
+    step_files = [
+        ("tc-001", "docs/project-definition.md", "# Project Definition\n\nContent."),
+        ("tc-002", "docs/mvp.md", "# MVP"),
+        ("tc-003", "docs/architecture.md", "# Architecture"),
+        ("tc-004", "docs/data-model.md", "# Data Model"),
+        ("tc-005", "docs/structure.md", "# Structure"),
+        ("tc-006", "docs/tasks.md", "# Tasks"),
+        ("tc-007", "docs/cursor-prompts.md", "# Cursor Prompts"),
+    ]
     sdk_responses = [
         _sdk_text_response("Can you tell me more about the project?"),
-        _sdk_create_file_response("tc-001", "docs/project-definition.md", "# Project Definition\n\nContent."),
-        _sdk_create_file_response("tc-002", "docs/mvp.md", "# MVP"),
-        _sdk_create_file_response("tc-003", "docs/architecture.md", "# Architecture"),
-        _sdk_create_file_response("tc-004", "docs/data-model.md", "# Data Model"),
-        _sdk_create_file_response("tc-005", "docs/structure.md", "# Structure"),
-        _sdk_create_file_response("tc-006", "docs/tasks.md", "# Tasks"),
-        _sdk_create_file_response("tc-007", "docs/cursor-prompts.md", "# Cursor Prompts"),
+        *[r for tc_id, path, content in step_files
+          for r in (_sdk_create_file_response(tc_id, path, content), done)],
     ]
 
     with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
