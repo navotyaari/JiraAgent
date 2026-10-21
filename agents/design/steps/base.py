@@ -47,7 +47,11 @@ class Step:
         return self._complete
 
     def provide_context(self, docs: list[str]) -> None:
-        self._context_docs = docs
+        if not docs:
+            return
+        combined = "Previous steps produced the following documents:\n" + "\n\n".join(docs)
+        self._state.append_user(combined)
+        self._state.append_assistant("I've reviewed the previous steps' output. I'm ready.")
 
     def run_turn(self, user_input: str) -> str | None:
         if self._complete:
