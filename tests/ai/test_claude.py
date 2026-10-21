@@ -1,3 +1,4 @@
+import pytest
 from unittest.mock import MagicMock, patch
 
 from ai.base import AIResponse, ToolCallProposal
@@ -138,3 +139,39 @@ def test_neutral_messages_are_mapped_to_anthropic_format(fake_config):
     assert sent_messages[0]["content"] == "List all projects"
     assert sent_messages[1]["role"] == "assistant"
     assert sent_messages[1]["content"] == "Sure, let me check."
+
+
+# --- MCP connection tests (TS-54) ---
+# These tests are expected to fail until TS-55 implements mcp_connection support.
+
+MCP_SCHEMAS = [
+    {
+        "name": "list_projects",
+        "description": "List all Jira projects.",
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    }
+]
+
+
+def test_mcp_schemas_fetched_from_connection_are_passed_to_anthropic_api(fake_config):
+    mock_connection = MagicMock()
+    mock_connection.get_schemas.return_value = MCP_SCHEMAS
+
+    sdk_response = _make_sdk_response([_make_text_block("ok")])
+    with patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class:
+        mock_client = mock_anthropic_class.return_value
+        mock_client.messages.create.return_value = sdk_response
+        adapter = ClaudeAdapter(fake_config, mcp_connection=mock_connection)
+        adapter.send(FAKE_MESSAGES, tools=[])
+
+    sent_tools = mock_client.messages.create.call_args.kwargs["tools"]
+    assert sent_tools == MCP_SCHEMAS
+
+
+def test_mcp_connection_error_raised_before_first_turn(fake_config):
+    mock_connection = MagicMock()
+    mock_connection.connect.side_effect = ConnectionError("MCP server unreachable")
+
+    with patch("ai.claude.anthropic.Anthropic"):
+        with pytest.raises(ConnectionError, match="MCP server unreachable"):
+            ClaudeAdapter(fake_config, mcp_connection=mock_connection)
