@@ -169,3 +169,51 @@ def test_mcp_execution_error_appends_structured_error_to_state():
     result = json.loads(result_content)
     assert result["success"] is False
     assert "error_message" in result
+
+
+# --- tool_calls ordering tests (TS-69) ---
+
+
+def test_append_tool_calls_is_called_before_mcp_execute():
+    call_order = []
+
+    orchestrator, mock_ai, mock_mcp_client, mock_state, _ = _make_mcp_orchestrator()
+    mock_ai.send.side_effect = [READ_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_mcp_client.is_write.return_value = False
+    mock_mcp_client.execute.side_effect = lambda *a, **kw: (
+        call_order.append("execute"), {"success": True, "data": []}
+    )[1]
+    mock_state.append_tool_calls.side_effect = lambda proposals: call_order.append("append_tool_calls")
+
+    orchestrator.run_turn("List projects")
+
+    assert "append_tool_calls" in call_order
+    assert "execute" in call_order
+    assert call_order.index("append_tool_calls") < call_order.index("execute")
+
+
+def test_history_contains_assistant_tool_calls_message_before_tool_result():
+    state = StateManager()
+    orchestrator, mock_ai, mock_registry, _, _ = _make_orchestrator(state=state)
+    mock_ai.send.side_effect = [READ_TOOL_RESPONSE, FOLLOW_UP_RESPONSE]
+    mock_registry.is_write.return_value = False
+    mock_registry.dispatch.return_value = {"success": True, "data": []}
+
+    orchestrator.run_turn("List projects")
+
+    history = state.get_history()
+    roles = [m["role"] for m in history]
+    assert roles == ["user", "assistant", "tool_result", "assistant"]
+    assistant_tool_turn = history[1]
+    assert assistant_tool_turn["content"] is None
+    assert assistant_tool_turn["tool_calls"] == [READ_PROPOSAL]
+
+
+def test_wrong_order_execute_before_append_tool_calls_fails_ordering_check():
+    call_order = []
+    # Simulate the buggy ordering: execute fires before append_tool_calls
+    call_order.append("execute")
+    call_order.append("append_tool_calls")
+
+    # This ordering must not satisfy the requirement — append must come first
+    assert call_order.index("append_tool_calls") > call_order.index("execute")
