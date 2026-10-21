@@ -1,6 +1,6 @@
 import json
 import pytest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from ai.base import AIResponse, ToolCallProposal
 from agents.design.steps.base import Step
@@ -207,6 +207,13 @@ def test_state_history_contains_no_system_role_message_after_full_turn():
 # ---
 
 
+EDIT_PROPOSAL = ToolCallProposal(
+    tool_call_id="tc-edit",
+    tool_name="edit_file",
+    arguments={"path": OUTPUT_PATH, "old_string": "old", "new_string": "new"},
+)
+
+
 def test_mcp_execution_error_appends_structured_error_to_state():
     proposal = ToolCallProposal(
         tool_call_id="tc-003",
@@ -227,3 +234,88 @@ def test_mcp_execution_error_appends_structured_error_to_state():
     result = json.loads(tool_results[0]["content"])
     assert result["success"] is False
     assert "error_message" in result
+
+
+# --- AgentLoop delegation tests (TS-81) ---
+
+
+def test_step_run_turn_delegates_to_agent_loop():
+    step = _make_mcp_step()
+
+    with patch("agents.design.steps.base.AgentLoop") as MockAgentLoop:
+        mock_loop = MockAgentLoop.return_value
+        mock_loop.run.return_value = "Done."
+        step.run_turn("Write a document")
+
+    mock_loop.run.assert_called_once()
+
+
+def test_step_loops_back_after_tool_call_bug_b():
+    mock_ai = MagicMock()
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[EDIT_PROPOSAL]),
+        AIResponse(text="Done editing.", tool_calls=[]),
+    ]
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.return_value = {"success": True, "data": {}}
+
+    step = _make_mcp_step(ai_provider=mock_ai, mcp_client=mock_mcp_client)
+    step.run_turn("Edit the document")
+
+    assert mock_ai.send.call_count == 2
+
+
+def test_step_calls_append_tool_calls_before_tool_result_bug_a():
+    mock_ai = MagicMock()
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[EDIT_PROPOSAL]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.return_value = {"success": True, "data": {}}
+
+    step = _make_mcp_step(ai_provider=mock_ai, mcp_client=mock_mcp_client)
+    step.run_turn("Edit the document")
+
+    history = step._state.get_history()
+    roles = [m["role"] for m in history]
+    tool_calls_idx = next(i for i, m in enumerate(history) if m.get("tool_calls"))
+    tool_result_idx = roles.index("tool_result")
+    assert tool_calls_idx < tool_result_idx
+
+
+def test_step_handles_mixed_text_and_tool_calls_bug_f():
+    mock_ai = MagicMock()
+    mock_ai.send.side_effect = [
+        AIResponse(text="I'll edit this.", tool_calls=[EDIT_PROPOSAL]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.return_value = {"success": True, "data": {}}
+
+    step = _make_mcp_step(ai_provider=mock_ai, mcp_client=mock_mcp_client)
+    step.run_turn("Edit the document")
+
+    history = step._state.get_history()
+    assistant_messages = [m for m in history if m["role"] == "assistant"]
+    assert any(m["content"] == "I'll edit this." for m in assistant_messages)
+    mock_mcp_client.execute.assert_called()
+
+
+def test_step_dispatch_callback_forwards_to_mcp_without_confirmation():
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.return_value = {"success": True, "data": {}}
+
+    step = _make_mcp_step(mcp_client=mock_mcp_client)
+
+    with patch("agents.design.steps.base.AgentLoop") as MockAgentLoop:
+        mock_loop = MockAgentLoop.return_value
+        mock_loop.run.return_value = "Done."
+        step.run_turn("Edit the document")
+
+    dispatch_tool = mock_loop.run.call_args.args[4]
+    dispatch_tool(EDIT_PROPOSAL)
+
+    mock_mcp_client.execute.assert_called_once_with(
+        "edit_file", {"path": OUTPUT_PATH, "old_string": "old", "new_string": "new"}
+    )
