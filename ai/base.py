@@ -20,7 +20,10 @@ class AIProvider(ABC):
         self._system_prompt = system_prompt
 
     def send(self, messages: list, tools: list) -> AIResponse:
-        return self._send(messages, tools, self._system_prompt)
+        return self._send(self._format_messages(messages), tools, self._system_prompt)
+
+    @abstractmethod
+    def _format_messages(self, messages: list) -> list: ...
 
     @abstractmethod
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse: ...

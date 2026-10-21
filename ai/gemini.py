@@ -20,6 +20,9 @@ class GeminiAdapter(AIProvider):
         # when replaying tool call history.
         self._call_id_to_model_content: dict[str, object] = {}
 
+    def _format_messages(self, messages: list) -> list:
+        return messages
+
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
         effective_system = system_prompt or _extract_system_prompt(messages)
         non_system = [m for m in messages if m.get("role") != "system"]

@@ -20,6 +20,9 @@ class ClaudeAdapter(AIProvider):
         if mcp_connection is not None:
             mcp_connection.connect()
 
+    def _format_messages(self, messages: list) -> list:
+        return messages
+
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
         effective_tools = self._mcp_connection.get_schemas() if self._mcp_connection else tools
         kwargs: dict = dict(
