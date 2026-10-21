@@ -1,5 +1,5 @@
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, patch, call
 
 from ai.base import AIProvider, AIResponse, ToolCallProposal
 from core.state import StateManager
@@ -217,3 +217,77 @@ def test_wrong_order_execute_before_append_tool_calls_fails_ordering_check():
 
     # This ordering must not satisfy the requirement — append must come first
     assert call_order.index("append_tool_calls") > call_order.index("execute")
+
+
+# --- AgentLoop delegation tests (TS-79) ---
+
+_SYSTEM_PROMPT = "You are a Jira assistant."
+
+
+def _make_delegating_orchestrator(system_prompt=_SYSTEM_PROMPT, mcp_client=None):
+    mock_ai = MagicMock(spec=AIProvider)
+    mock_registry = MagicMock()
+    mock_registry.get_schemas.return_value = []
+    mock_state = MagicMock(spec=StateManager)
+    mock_confirm = MagicMock()
+    orchestrator = Orchestrator(
+        mock_ai, mock_registry, mock_state, mock_confirm,
+        system_prompt=system_prompt,
+        mcp_client=mcp_client,
+    )
+    return orchestrator, mock_ai, mock_registry, mock_state, mock_confirm
+
+
+def test_run_turn_delegates_inner_loop_to_agent_loop():
+    orchestrator, _, _, _, _ = _make_delegating_orchestrator()
+
+    with patch("agents.jira.orchestrator.AgentLoop") as MockAgentLoop:
+        mock_loop = MockAgentLoop.return_value
+        mock_loop.run.return_value = "Done."
+        orchestrator.run_turn("list projects")
+
+    mock_loop.run.assert_called_once()
+
+
+def test_run_turn_passes_system_prompt_to_agent_loop_not_to_history():
+    orchestrator, _, _, mock_state, _ = _make_delegating_orchestrator(system_prompt=_SYSTEM_PROMPT)
+
+    with patch("agents.jira.orchestrator.AgentLoop") as MockAgentLoop:
+        mock_loop = MockAgentLoop.return_value
+        mock_loop.run.return_value = "Done."
+        orchestrator.run_turn("list projects")
+
+    run_args = mock_loop.run.call_args
+    passed_values = list(run_args.args) + list(run_args.kwargs.values())
+    assert _SYSTEM_PROMPT in passed_values
+
+    history_calls = [str(c) for c in mock_state.method_calls]
+    assert not any("system" in c for c in history_calls)
+
+
+def test_dispatch_tool_callback_routes_read_to_mcp_and_write_through_confirmation():
+    mock_mcp = MagicMock()
+    mock_mcp.is_write.return_value = False
+    mock_mcp.execute.return_value = {"success": True, "data": []}
+    mock_confirm = MagicMock()
+    mock_confirm.return_value = "approved"
+
+    orchestrator, _, _, _, _ = _make_delegating_orchestrator(mcp_client=mock_mcp)
+    orchestrator._confirm = mock_confirm
+
+    with patch("agents.jira.orchestrator.AgentLoop") as MockAgentLoop:
+        mock_loop = MockAgentLoop.return_value
+        mock_loop.run.return_value = "Done."
+        orchestrator.run_turn("list projects")
+
+    dispatch_tool = mock_loop.run.call_args.args[4]
+
+    dispatch_tool(READ_PROPOSAL)
+    mock_confirm.assert_not_called()
+    mock_mcp.execute.assert_called_once_with("list_projects", {})
+
+    mock_mcp.is_write.return_value = True
+    mock_mcp.execute.reset_mock()
+    dispatch_tool(WRITE_PROPOSAL)
+    mock_confirm.assert_called_once()
+    mock_mcp.execute.assert_called_once()
