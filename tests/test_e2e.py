@@ -87,7 +87,7 @@ def test_full_turn_lists_issues_then_creates_one(credentials_path, fake_credenti
 
     history = state.get_history()
     roles = [msg["role"] for msg in history]
-    assert roles == ["user", "tool_result", "tool_result", "assistant"]
+    assert roles == ["user", "assistant", "tool_result", "assistant", "tool_result", "assistant"]
 
     history_text = str(history)
     assert fake_credentials["api_token"] not in history_text
