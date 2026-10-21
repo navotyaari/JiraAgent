@@ -48,6 +48,7 @@ JiraAgent/
 ├── tools/
 │   ├── jira/                    # Jira API scripts — shared between both agents
 │   │   ├── registry.py          # Tool Registry for Jira tools
+│   │   ├── server.py            # MCP server — exposes all ten tools over stdio
 │   │   ├── read/                # Read-only (no confirmation required)
 │   │   │   ├── list_projects.py
 │   │   │   ├── list_issues.py

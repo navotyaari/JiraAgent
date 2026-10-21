@@ -28,6 +28,7 @@ def _make_text_response(text: str) -> MagicMock:
     part = MagicMock()
     part.text = text
     part.function_call = None
+    part.thought = False
     candidate = MagicMock()
     candidate.content.parts = [part]
     response = MagicMock()
@@ -151,11 +152,13 @@ def test_tool_result_in_history_is_reconstructed_as_function_call_and_response()
         assert result2.text == "Here are your projects."
 
     second_call_contents = mock_client.models.generate_content.call_args_list[1].kwargs["contents"]
-    roles = [c["role"] for c in second_call_contents]
-    assert roles == ["user", "model", "user"]
+    assert len(second_call_contents) == 3
 
-    model_turn = second_call_contents[1]
-    assert model_turn["parts"][0]["function_call"]["name"] == "list_projects"
+    assert second_call_contents[0]["role"] == "user"
+
+    # Model turn is the original Content object preserved verbatim (carries thought_signature).
+    assert second_call_contents[1] is first_response.candidates[0].content
 
     response_turn = second_call_contents[2]
+    assert response_turn["role"] == "user"
     assert response_turn["parts"][0]["function_response"]["name"] == "list_projects"
