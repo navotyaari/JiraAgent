@@ -14,11 +14,11 @@ class GeminiAdapter(AIProvider):
         super().__init__(system_prompt)
         self._model_name = config.ai_model
         self._client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", ""))
-        # Maps tool_call_id → (function_name, arguments) so tool_result messages
-        # in the neutral format can be reconstructed into Gemini's required
-        # model-function_call / user-function_response turn pair.
         self._call_id_to_name: dict[str, str] = {}
         self._call_id_to_args: dict[str, dict] = {}
+        # Stores the full model Content object so thought_signature is preserved
+        # when replaying tool call history.
+        self._call_id_to_model_content: dict[str, object] = {}
 
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
         effective_system = system_prompt or _extract_system_prompt(messages)
@@ -58,19 +58,8 @@ class GeminiAdapter(AIProvider):
                 while i < len(messages) and messages[i]["role"] == "tool_result":
                     batch.append(messages[i])
                     i += 1
-                # Gemini requires the model's function_call turn to precede the responses.
-                contents.append({
-                    "role": "model",
-                    "parts": [
-                        {
-                            "function_call": {
-                                "name": self._call_id_to_name[m["tool_call_id"]],
-                                "args": self._call_id_to_args[m["tool_call_id"]],
-                            }
-                        }
-                        for m in batch
-                    ],
-                })
+                # Replay the original Content object so thought_signature is preserved.
+                contents.append(self._call_id_to_model_content[batch[0]["tool_call_id"]])
                 contents.append({
                     "role": "user",
                     "parts": [
@@ -88,8 +77,9 @@ class GeminiAdapter(AIProvider):
         return contents
 
     def _parse_response(self, response) -> AIResponse:
-        parts = response.candidates[0].content.parts
-        text_parts = [p.text for p in parts if p.text]
+        model_content = response.candidates[0].content
+        parts = model_content.parts
+        text_parts = [p.text for p in parts if p.text and not getattr(p, "thought", False)]
 
         tool_calls = []
         for part in parts:
@@ -100,6 +90,7 @@ class GeminiAdapter(AIProvider):
             args = dict(fc.args)
             self._call_id_to_name[call_id] = fc.name
             self._call_id_to_args[call_id] = args
+            self._call_id_to_model_content[call_id] = model_content
             tool_calls.append(ToolCallProposal(
                 tool_call_id=call_id,
                 tool_name=fc.name,
