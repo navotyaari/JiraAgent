@@ -175,3 +175,81 @@ def test_mcp_connection_error_raised_before_first_turn(fake_config):
     with patch("ai.claude.anthropic.Anthropic"):
         with pytest.raises(ConnectionError, match="MCP server unreachable"):
             ClaudeAdapter(fake_config, mcp_connection=mock_connection)
+
+
+# --- _format_messages tests (TS-67) ---
+
+
+def _make_adapter(fake_config) -> ClaudeAdapter:
+    with patch("ai.claude.anthropic.Anthropic"):
+        return ClaudeAdapter(fake_config)
+
+
+def test_format_messages_user_text_produces_role_user_with_string_content(fake_config):
+    adapter = _make_adapter(fake_config)
+    internal = [{"role": "user", "content": "List projects", "tool_call_id": None}]
+    result = adapter._format_messages(internal)
+    assert result == [{"role": "user", "content": "List projects"}]
+
+
+def test_format_messages_assistant_text_produces_role_assistant_with_string_content(fake_config):
+    adapter = _make_adapter(fake_config)
+    internal = [{"role": "assistant", "content": "I found 3 projects.", "tool_call_id": None}]
+    result = adapter._format_messages(internal)
+    assert result == [{"role": "assistant", "content": "I found 3 projects."}]
+
+
+def test_format_messages_assistant_tool_calls_produces_tool_use_content_blocks(fake_config):
+    proposal = ToolCallProposal(
+        tool_call_id="tc-001",
+        tool_name="list_projects",
+        arguments={"project_key": "PROJ"},
+    )
+    adapter = _make_adapter(fake_config)
+    internal = [{"role": "assistant", "content": None, "tool_calls": [proposal], "tool_call_id": None}]
+    result = adapter._format_messages(internal)
+    assert result == [
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "tool_use", "id": "tc-001", "name": "list_projects", "input": {"project_key": "PROJ"}},
+            ],
+        }
+    ]
+
+
+def test_format_messages_tool_result_produces_user_message_with_tool_result_block(fake_config):
+    adapter = _make_adapter(fake_config)
+    internal = [{"role": "tool_result", "content": '{"success": true}', "tool_call_id": "tc-001"}]
+    result = adapter._format_messages(internal)
+    assert result == [
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "tc-001", "content": '{"success": true}'}],
+        }
+    ]
+
+
+def test_format_messages_full_tool_turn_sequence_produces_valid_anthropic_messages(fake_config):
+    proposal = ToolCallProposal(
+        tool_call_id="tc-042",
+        tool_name="create_issue",
+        arguments={"project_key": "PROJ", "summary": "Fix bug"},
+    )
+    adapter = _make_adapter(fake_config)
+    internal = [
+        {"role": "user", "content": "Create a ticket for the login bug", "tool_call_id": None},
+        {"role": "assistant", "content": None, "tool_calls": [proposal], "tool_call_id": None},
+        {"role": "tool_result", "content": '{"issue_key": "PROJ-201"}', "tool_call_id": "tc-042"},
+    ]
+    result = adapter._format_messages(internal)
+    assert len(result) == 3
+    assert result[0] == {"role": "user", "content": "Create a ticket for the login bug"}
+    assert result[1] == {
+        "role": "assistant",
+        "content": [{"type": "tool_use", "id": "tc-042", "name": "create_issue", "input": {"project_key": "PROJ", "summary": "Fix bug"}}],
+    }
+    assert result[2] == {
+        "role": "user",
+        "content": [{"type": "tool_result", "tool_use_id": "tc-042", "content": '{"issue_key": "PROJ-201"}'}],
+    }
