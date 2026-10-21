@@ -1,3 +1,4 @@
+import json
 import pytest
 from unittest.mock import MagicMock
 
@@ -115,3 +116,79 @@ def test_missing_prompt_file_raises_at_init():
             ai_provider=MagicMock(),
             tool_registry=_make_registry(),
         )
+
+
+# --- Files MCP client tests (TS-58) ---
+# These tests are expected to fail until TS-59 implements mcp_client support in Step.
+
+def _make_mcp_step(ai_provider=None, mcp_client=None):
+    return Step(
+        name="test_step",
+        system_prompt=SYSTEM_PROMPT,
+        output_path=OUTPUT_PATH,
+        ai_provider=ai_provider or MagicMock(),
+        tool_registry=_make_registry(),
+        mcp_client=mcp_client or MagicMock(),
+    )
+
+
+def test_mcp_create_file_forwarded_to_execute():
+    proposal = ToolCallProposal(
+        tool_call_id="tc-001",
+        tool_name="create_file",
+        arguments={"path": OUTPUT_PATH, "content": "# Draft"},
+    )
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.return_value = {"success": True, "data": {"path": OUTPUT_PATH}}
+
+    step = _make_mcp_step(ai_provider=mock_ai, mcp_client=mock_mcp_client)
+    step.run_turn("Write a document")
+
+    mock_mcp_client.execute.assert_called_once_with(
+        "create_file", {"path": OUTPUT_PATH, "content": "# Draft"}
+    )
+    assert step.is_complete() is True
+
+
+def test_mcp_edit_file_forwarded_to_execute():
+    proposal = ToolCallProposal(
+        tool_call_id="tc-002",
+        tool_name="edit_file",
+        arguments={"path": OUTPUT_PATH, "old_string": "old", "new_string": "new"},
+    )
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.return_value = {"success": True, "data": {"path": OUTPUT_PATH}}
+
+    step = _make_mcp_step(ai_provider=mock_ai, mcp_client=mock_mcp_client)
+    step.run_turn("Edit the document")
+
+    mock_mcp_client.execute.assert_called_once_with(
+        "edit_file", {"path": OUTPUT_PATH, "old_string": "old", "new_string": "new"}
+    )
+    assert step.is_complete() is False
+
+
+def test_mcp_execution_error_appends_structured_error_to_state():
+    proposal = ToolCallProposal(
+        tool_call_id="tc-003",
+        tool_name="create_file",
+        arguments={"path": OUTPUT_PATH, "content": "# Draft"},
+    )
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[proposal])
+    mock_mcp_client = MagicMock()
+    mock_mcp_client.execute.side_effect = RuntimeError("disk full")
+
+    step = _make_mcp_step(ai_provider=mock_ai, mcp_client=mock_mcp_client)
+    step.run_turn("Write a document")
+
+    assert step.is_complete() is False
+    tool_results = [m for m in step._state.get_history() if m["role"] == "tool_result"]
+    assert len(tool_results) == 1
+    result = json.loads(tool_results[0]["content"])
+    assert result["success"] is False
+    assert "error_message" in result
