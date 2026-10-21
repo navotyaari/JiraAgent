@@ -20,6 +20,7 @@ class Step:
         output_path: str | None = None,
         system_prompt: str | None = None,
         prompt_file: str | None = None,
+        mcp_client=None,
     ) -> None:
         effective_prompt_file = prompt_file if prompt_file is not None else self.prompt_file
         effective_output = output_path if output_path is not None else self.output_file
@@ -36,6 +37,7 @@ class Step:
         self.output_file = effective_output
         self._ai = ai_provider
         self._registry = tool_registry
+        self._mcp_client = mcp_client
         self._state = StateManager()
         self._complete = False
         self._context_docs: list[str] = []
@@ -70,11 +72,17 @@ class Step:
         return None
 
     def _dispatch(self, proposal) -> None:
-        result = self._registry.dispatch({
-            "tool_name": proposal.tool_name,
-            "tool_call_id": proposal.tool_call_id,
-            "arguments": proposal.arguments,
-        })
+        if self._mcp_client is not None:
+            try:
+                result = self._mcp_client.execute(proposal.tool_name, proposal.arguments)
+            except Exception as exc:
+                result = {"success": False, "error_message": str(exc)}
+        else:
+            result = self._registry.dispatch({
+                "tool_name": proposal.tool_name,
+                "tool_call_id": proposal.tool_call_id,
+                "arguments": proposal.arguments,
+            })
         self._state.append_tool_result(json.dumps(result), tool_call_id=proposal.tool_call_id)
         if proposal.tool_name == "create_file" and result.get("success"):
             self._complete = True

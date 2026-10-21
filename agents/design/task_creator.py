@@ -4,9 +4,10 @@ from tools.jira.write.create_issue import create_issue
 
 
 class TaskCreator:
-    def __init__(self, project_key: str, credentials_path: str) -> None:
+    def __init__(self, project_key: str, credentials_path: str, *, jira_mcp_client=None) -> None:
         self._project_key = project_key
         self._credentials_path = credentials_path
+        self._jira_mcp_client = jira_mcp_client
 
     @staticmethod
     def parse(tasks_md_path: str) -> list:
@@ -41,12 +42,19 @@ class TaskCreator:
             if answer != "y":
                 continue
 
-            result = create_issue(
-                self._credentials_path,
-                project_key=self._project_key,
-                summary=task["title"],
-                description=task["description"],
-            )
+            if self._jira_mcp_client is not None:
+                result = self._jira_mcp_client.execute("create_issue", {
+                    "project_key": self._project_key,
+                    "summary": task["title"],
+                    "description": task["description"],
+                })
+            else:
+                result = create_issue(
+                    self._credentials_path,
+                    project_key=self._project_key,
+                    summary=task["title"],
+                    description=task["description"],
+                )
 
             if result.get("success"):
                 print(f"  Created: {result['data']['issue_key']}")
