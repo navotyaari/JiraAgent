@@ -1,8 +1,12 @@
+import os
+
+
 class Pipeline:
     def __init__(self, steps: list) -> None:
         self._steps = steps
         self._active_index = 0
         self._accumulated_context: list[str] = []
+        self._apply_startup_mode()
 
     def is_complete(self) -> bool:
         return self._active_index >= len(self._steps)
@@ -24,3 +28,38 @@ class Pipeline:
                 self._steps[self._active_index].provide_context(list(self._accumulated_context))
 
         return result or ""
+
+    def _apply_startup_mode(self) -> None:
+        completed_indices = [
+            i for i, step in enumerate(self._steps) if os.path.exists(step.output_file)
+        ]
+        if not completed_indices:
+            return
+        first_incomplete = completed_indices[-1] + 1
+        completed_nums = ", ".join(str(i + 1) for i in completed_indices)
+        choice = input(
+            f"Completed steps: {completed_nums}. "
+            f"Resume from step {first_incomplete + 1}, or restart from an earlier step? "
+            "(enter step number to restart, or 'resume' to continue): "
+        ).strip()
+        if not choice or choice.lower() == "resume":
+            self._setup_resume(completed_indices, first_incomplete)
+        else:
+            self._setup_restart(int(choice) - 1)
+
+    def _setup_resume(self, completed_indices: list[int], first_incomplete: int) -> None:
+        for i in completed_indices:
+            with open(self._steps[i].output_file) as f:
+                self._accumulated_context.append(f.read())
+        self._active_index = first_incomplete
+        if self._active_index < len(self._steps):
+            self._steps[self._active_index].provide_context(list(self._accumulated_context))
+
+    def _setup_restart(self, restart_from: int) -> None:
+        for i in range(restart_from):
+            with open(self._steps[i].output_file) as f:
+                self._accumulated_context.append(f.read())
+        self._active_index = restart_from
+        context_snapshot = list(self._accumulated_context)
+        for step in self._steps[restart_from:]:
+            step.provide_context(context_snapshot)
