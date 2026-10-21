@@ -25,7 +25,9 @@ class GeminiAdapter(AIProvider):
         non_system = [m for m in messages if m.get("role") != "system"]
         contents = self._to_gemini_contents(non_system)
 
-        config_kwargs: dict = {}
+        config_kwargs: dict = {
+            "thinking_config": types.ThinkingConfig(thinking_budget=0),
+        }
         if effective_system:
             config_kwargs["system_instruction"] = effective_system
         if tools:
