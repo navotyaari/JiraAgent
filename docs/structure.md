@@ -111,20 +111,23 @@ JiraAgent/
 - `core/state.py` is shared. Both agents maintain per-session conversation history using the
   same StateManager. The design agent creates one StateManager instance per step.
 
-- `tools/jira/` is shared. The Jira agent uses all ten scripts. The design agent uses only
-  `write/create_issue.py` (at the task creation step) and has no read access.
+- `tools/jira/server.py` is the Jira MCP server. It exposes all ten Jira scripts as MCP tools
+  over stdio. Both agents connect to it: the Jira agent for all ten tools, the design agent's
+  task creator for `create_issue` only. No agent calls Jira scripts directly — all execution
+  routes through this server.
 
-- `tools/files/` is design-agent-only. The Jira agent never touches the filesystem.
+- `tools/files/server.py` is the files MCP server. It exposes `create_file` and `edit_file`
+  as MCP tools over stdio. Used exclusively by the design agent's base Step. The Jira agent
+  never connects to it.
 
-- Each agent initialises its own Tool Registry with only the tools it is permitted to use.
-  The Jira agent registry includes all ten Jira tools. The design agent step registry includes
-  only `create_file` and `edit_file`. The design agent task creator registry includes only
-  `create_issue`.
+- Both CLI entry points start their required MCP servers as subprocesses before the agent loop
+  begins. `cli/jira.py` starts the Jira MCP server. `cli/design.py` starts the files MCP server
+  and connects to the Jira MCP server for task creation. Servers shut down cleanly on exit.
 
 - `agents/design/steps/base.py` contains all step logic. Individual step files contain only
   a prompt file path and an output file path — no additional logic. System prompts live in
   `agents/design/steps/prompts/` as `.md` files and can be edited there to change step
   behaviour without touching any Python file.
 
-- `cli/jira.py` and `cli/design.py` are the only two entry points. They wire up dependencies
-  and start the respective agent loops.
+- `cli/jira.py` and `cli/design.py` are the only two entry points. They wire up dependencies,
+  start MCP servers, and launch the respective agent loops.
