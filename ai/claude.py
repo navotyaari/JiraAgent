@@ -45,7 +45,7 @@ class ClaudeAdapter(AIProvider):
                 })
             else:
                 result.append({"role": role, "content": msg["content"]})
-        return result
+        return _merge_consecutive_tool_results(result)
 
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
         effective_tools = self._mcp_connection.get_schemas() if self._mcp_connection else tools
@@ -59,6 +59,24 @@ class ClaudeAdapter(AIProvider):
             kwargs["system"] = system_prompt
         response = self._client.messages.create(**kwargs)
         return _to_ai_response(response)
+
+
+def _is_tool_result_user_message(msg: dict) -> bool:
+    return (
+        msg["role"] == "user"
+        and isinstance(msg["content"], list)
+        and all(block.get("type") == "tool_result" for block in msg["content"])
+    )
+
+
+def _merge_consecutive_tool_results(messages: list) -> list:
+    merged = []
+    for msg in messages:
+        if merged and _is_tool_result_user_message(msg) and _is_tool_result_user_message(merged[-1]):
+            merged[-1]["content"] = merged[-1]["content"] + msg["content"]
+        else:
+            merged.append(msg)
+    return merged
 
 
 def _to_anthropic_messages(messages: list) -> list:
