@@ -57,6 +57,10 @@ class Step:
         if self._complete:
             raise RuntimeError(f"Step '{self.name}' is already complete.")
 
+        if user_input.strip().lower() == "done":
+            self._complete = True
+            return None
+
         if not self._first_turn_done:
             for doc in self._context_docs:
                 self._state.append_user(f"Context from previous steps:\n\n{doc}")
