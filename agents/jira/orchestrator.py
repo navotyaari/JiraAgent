@@ -21,6 +21,7 @@ class Orchestrator:
     def run_turn(self, user_input: str) -> None:
         self._state.append_user(user_input)
         while True:
+            print("Thinking...", flush=True)
             response = self._ai.send(self._state.get_history(), self._registry.get_schemas())
             if response.text:
                 print(response.text)
@@ -34,6 +35,7 @@ class Orchestrator:
             if self._confirm(proposal) == "rejected":
                 self._state.append_tool_result("Rejected by user.", tool_call_id=proposal.tool_call_id)
                 return
+        print(f"Calling {proposal.tool_name}...", flush=True)
         result = self._registry.dispatch({
             "tool_name": proposal.tool_name,
             "tool_call_id": proposal.tool_call_id,
