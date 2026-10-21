@@ -1,7 +1,7 @@
-import json
 from collections.abc import Callable
 
 from ai.base import AIProvider, ToolCallProposal
+from core.agent_loop import AgentLoop
 from core.state import StateManager
 
 
@@ -14,46 +14,45 @@ class Orchestrator:
         confirmation_handler: Callable[[ToolCallProposal], str],
         *,
         mcp_client=None,
+        system_prompt: str | None = None,
     ) -> None:
         self._ai = ai_provider
         self._registry = tool_registry
         self._state = state_manager
         self._confirm = confirmation_handler
         self._mcp_client = mcp_client
+        self._system_prompt = system_prompt
 
     def run_turn(self, user_input: str) -> None:
-        self._state.append_user(user_input)
-        while True:
-            print("Thinking...", flush=True)
-            response = self._ai.send(self._state.get_history(), self._registry.get_schemas())
-            if response.text:
-                print(response.text)
-                self._state.append_assistant(response.text)
-                return
-            self._state.append_tool_calls(response.tool_calls)
-            for proposal in response.tool_calls:
-                self._handle_proposal(proposal)
-
-    def _handle_proposal(self, proposal: ToolCallProposal) -> None:
-        is_write = (
-            self._mcp_client.is_write(proposal.tool_name)
-            if self._mcp_client is not None
-            else self._registry.is_write(proposal.tool_name)
+        loop = AgentLoop(self._ai)
+        result = loop.run(
+            self._state,
+            self._registry.get_schemas(),
+            user_input,
+            self._system_prompt,
+            self._make_dispatch_tool(),
         )
-        if is_write:
-            if self._confirm(proposal) == "rejected":
-                self._state.append_tool_result("Rejected by user.", tool_call_id=proposal.tool_call_id)
-                return
-        print(f"Calling {proposal.tool_name}...", flush=True)
-        if self._mcp_client is not None:
-            try:
-                result = self._mcp_client.execute(proposal.tool_name, proposal.arguments)
-            except Exception as exc:
-                result = {"success": False, "error_message": str(exc)}
-        else:
-            result = self._registry.dispatch({
+        if result:
+            print(result)
+
+    def _make_dispatch_tool(self):
+        def dispatch_tool(proposal: ToolCallProposal) -> dict:
+            is_write = (
+                self._mcp_client.is_write(proposal.tool_name)
+                if self._mcp_client is not None
+                else self._registry.is_write(proposal.tool_name)
+            )
+            if is_write and self._confirm(proposal) == "rejected":
+                return {"success": False, "error_message": "Rejected by user."}
+            print(f"Calling {proposal.tool_name}...", flush=True)
+            if self._mcp_client is not None:
+                try:
+                    return self._mcp_client.execute(proposal.tool_name, proposal.arguments)
+                except Exception as exc:
+                    return {"success": False, "error_message": str(exc)}
+            return self._registry.dispatch({
                 "tool_name": proposal.tool_name,
                 "tool_call_id": proposal.tool_call_id,
                 "arguments": proposal.arguments,
             })
-        self._state.append_tool_result(json.dumps(result), tool_call_id=proposal.tool_call_id)
+        return dispatch_tool
