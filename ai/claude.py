@@ -28,7 +28,9 @@ class ClaudeAdapter(AIProvider):
         result = []
         for msg in messages:
             role = msg["role"]
-            if role == "assistant" and msg.get("tool_calls"):
+            if role == "system":
+                continue
+            elif role == "assistant" and msg.get("tool_calls"):
                 result.append({
                     "role": "assistant",
                     "content": [
