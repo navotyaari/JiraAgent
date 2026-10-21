@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from ai.base import AIResponse
 from agents.design.steps.base import Step
@@ -76,3 +76,46 @@ def test_provide_context_synthetic_turn_precedes_first_user_input():
         i for i, m in enumerate(history) if m.get("content") == "Write the next document"
     )
     assert user_input_idx > 1
+
+
+# --- done command tests (TS-87) ---
+
+
+def test_done_command_marks_step_complete():
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text="Response.", tool_calls=[])
+    step = _make_step(ai_provider=mock_ai)
+
+    step.run_turn("done")
+
+    assert step.is_complete() is True
+
+
+def test_done_command_does_not_invoke_agent_loop():
+    step = _make_step()
+
+    with patch("agents.design.steps.base.AgentLoop") as MockAgentLoop:
+        step.run_turn("done")
+
+    MockAgentLoop.return_value.run.assert_not_called()
+
+
+def test_done_command_is_case_insensitive_and_whitespace_tolerant():
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text="Response.", tool_calls=[])
+    for variant in ["Done", " done ", "DONE"]:
+        step = _make_step(ai_provider=mock_ai)
+
+        step.run_turn(variant)
+
+        assert step.is_complete() is True, f"Expected complete after run_turn({variant!r})"
+
+
+def test_non_done_input_delegates_to_agent_loop_normally():
+    step = _make_step()
+
+    with patch("agents.design.steps.base.AgentLoop") as MockAgentLoop:
+        MockAgentLoop.return_value.run.return_value = "Response."
+        step.run_turn("hello")
+
+    MockAgentLoop.return_value.run.assert_called_once()
