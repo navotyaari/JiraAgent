@@ -21,7 +21,25 @@ class ClaudeAdapter(AIProvider):
             mcp_connection.connect()
 
     def _format_messages(self, messages: list) -> list:
-        return messages
+        result = []
+        for msg in messages:
+            role = msg["role"]
+            if role == "assistant" and msg.get("tool_calls"):
+                result.append({
+                    "role": "assistant",
+                    "content": [
+                        {"type": "tool_use", "id": call.tool_call_id, "name": call.tool_name, "input": call.arguments}
+                        for call in msg["tool_calls"]
+                    ],
+                })
+            elif role == "tool_result":
+                result.append({
+                    "role": "user",
+                    "content": [{"type": "tool_result", "tool_use_id": msg["tool_call_id"], "content": msg["content"]}],
+                })
+            else:
+                result.append({"role": role, "content": msg["content"]})
+        return result
 
     def _send(self, messages: list, tools: list, system_prompt: str | None) -> AIResponse:
         effective_tools = self._mcp_connection.get_schemas() if self._mcp_connection else tools
