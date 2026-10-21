@@ -31,25 +31,53 @@ ai_model:            claude-sonnet-4-6
 
 ## Message
 
-A single entry in the conversation history. The full history is passed to the AI model on every turn.
+A single entry in the conversation history. The full history is passed to the AI model on every turn. This is the **internal format** — provider-agnostic. Each AI provider is responsible for converting this format to its own API's wire format.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | message_id | string | Yes | Unique identifier for this message |
 | role | enum | Yes | One of: `user`, `assistant`, `tool_result` |
-| content | string | Yes | Text content of the message |
+| content | string | No | Text content. Required on `user` messages and text-only `assistant` messages. Null on `assistant` messages that carry `tool_calls`. |
+| tool_calls | list[ToolCall] | No | Present on `assistant` messages where the model proposed tool calls. Mutually exclusive with `content`. |
 | tool_call_id | string | No | Present on `tool_result` messages; references the originating ToolCall |
 | timestamp | datetime | Yes | When this message was created |
 
-**Relationships:** Many Messages belong to one Session. A `tool_result` Message references one ToolCall via `tool_call_id`.
+**Constraint:** An `assistant` message must have either `content` or `tool_calls`, never both and never neither.
 
-**Example:**
+**Relationships:** Many Messages belong to one Session. An `assistant` Message with `tool_calls` produces one or more ToolCall records. A `tool_result` Message references one ToolCall via `tool_call_id`.
+
+**Provider format conversion:** Each AI provider implements a `_format_messages` method that converts this internal list to its own API format. For example, Anthropic maps `assistant` tool_calls to a content block of type `tool_use`, and `tool_result` to a `user` message with a `tool_result` content block. OpenAI maps them differently. Neither format leaks into the internal representation.
+
+**Examples:**
+
+Text turn:
 ```
 message_id:   msg-001
 role:         user
 content:      Create a ticket for the login bug and assign it to me
+tool_calls:   (none)
 tool_call_id: (none)
 timestamp:    2026-10-20T10:15:00Z
+```
+
+Assistant proposing a tool call:
+```
+message_id:   msg-002
+role:         assistant
+content:      (none)
+tool_calls:   [ tc-042 ]
+tool_call_id: (none)
+timestamp:    2026-10-20T10:15:01Z
+```
+
+Tool result:
+```
+message_id:   msg-003
+role:         tool_result
+content:      { "issue_key": "PROJ-201", "url": "https://..." }
+tool_calls:   (none)
+tool_call_id: tc-042
+timestamp:    2026-10-20T10:15:03Z
 ```
 
 ---
