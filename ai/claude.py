@@ -20,6 +20,10 @@ class ClaudeAdapter(AIProvider):
         if mcp_connection is not None:
             mcp_connection.connect()
 
+    def send(self, messages: list, tools: list, system_prompt: str | None = None) -> AIResponse:
+        effective = system_prompt if system_prompt is not None else self._system_prompt
+        return super().send(messages, tools, effective)
+
     def _format_messages(self, messages: list) -> list:
         result = []
         for msg in messages:

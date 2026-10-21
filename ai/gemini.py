@@ -20,6 +20,10 @@ class GeminiAdapter(AIProvider):
         # when replaying tool call history.
         self._call_id_to_model_content: dict[str, object] = {}
 
+    def send(self, messages: list, tools: list, system_prompt: str | None = None) -> AIResponse:
+        effective = system_prompt if system_prompt is not None else self._system_prompt
+        return super().send(messages, tools, effective)
+
     def _format_messages(self, messages: list) -> list:
         return messages
 
