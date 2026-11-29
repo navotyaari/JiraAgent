@@ -56,7 +56,8 @@ Edit `~/.jira-agent/credentials`:
 
 | Field | Description |
 |---|---|
-| `email` | The email address associated with your Jira account. |
+| `jira_url` | Base URL of your Jira Cloud instance, e.g. `https://your-org.atlassian.net` |
+| `username` | The email address associated with your Jira account. |
 | `api_token` | A Jira API token. Generate one at https://id.atlassian.com/manage-profile/security/api-tokens |
 
 The credentials file lives outside the project directory and is never committed to version control.
