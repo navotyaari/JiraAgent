@@ -20,9 +20,7 @@ ALL_TOOL_NAMES = [
 
 
 def _make_registry(fake_credentials: dict, credentials_path: str) -> Registry:
-    with patch("tools.jira.registry.load_credentials", return_value=fake_credentials):
-        with patch("tools.jira.registry.JIRA"):
-            return Registry(credentials_path)
+    return Registry(credentials_path)
 
 
 def test_get_schemas_contains_all_ten_tools(credentials_path, fake_credentials):
