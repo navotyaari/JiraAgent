@@ -29,3 +29,6 @@ docs/cursor-prompts.md
 
 # demo recordings
 *.cast
+!assets/demo.cast
+*.gif
+!assets/demo.gif
