@@ -1,8 +1,8 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tools.jira.registry import Registry
+from tools.jira.registry import Registry, ToolEntry, _TOOLS
 
 
 ALL_TOOL_NAMES = [
@@ -53,9 +53,11 @@ def test_dispatch_read_tool_returns_tool_result_with_success(credentials_path, f
         "status": "approved",
     }
     mock_script_result = [{"project_key": "PROJ", "project_name": "My Project"}]
+    mock_fn = MagicMock(return_value=mock_script_result)
+    patched_entry = ToolEntry(fn=mock_fn, is_write=False, schema=_TOOLS["list_projects"].schema)
 
     registry = _make_registry(fake_credentials, credentials_path)
-    with patch("tools.jira.registry.list_projects", return_value=mock_script_result) as mock_fn:
+    with patch.dict("tools.jira.registry._TOOLS", {"list_projects": patched_entry}):
         result = registry.dispatch(tool_call)
 
     mock_fn.assert_called_once()
@@ -77,9 +79,11 @@ def test_dispatch_write_tool_returns_tool_result_with_success(credentials_path, 
         "success": True,
         "data": {"issue_key": "PROJ-201", "url": "https://fake.atlassian.net/browse/PROJ-201"},
     }
+    mock_fn = MagicMock(return_value=mock_script_result)
+    patched_entry = ToolEntry(fn=mock_fn, is_write=True, schema=_TOOLS["create_issue"].schema)
 
     registry = _make_registry(fake_credentials, credentials_path)
-    with patch("tools.jira.registry.create_issue", return_value=mock_script_result) as mock_fn:
+    with patch.dict("tools.jira.registry._TOOLS", {"create_issue": patched_entry}):
         result = registry.dispatch(tool_call)
 
     mock_fn.assert_called_once()
