@@ -23,6 +23,11 @@ def _make_registry(fake_credentials: dict, credentials_path: str) -> Registry:
     return Registry(credentials_path)
 
 
+def test_registry_init_requires_no_live_connection(credentials_path):
+    registry = Registry(credentials_path)
+    assert registry._credentials_path == credentials_path
+
+
 def test_get_schemas_contains_all_ten_tools(credentials_path, fake_credentials):
     registry = _make_registry(fake_credentials, credentials_path)
     schemas = registry.get_schemas()
