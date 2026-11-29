@@ -37,15 +37,26 @@ class Pipeline:
             return
         first_incomplete = completed_indices[-1] + 1
         completed_nums = ", ".join(str(i + 1) for i in completed_indices)
-        choice = input(
+        prompt = (
             f"Completed steps: {completed_nums}. "
             f"Resume from step {first_incomplete + 1}, or restart from an earlier step? "
             "(enter step number to restart, or 'resume' to continue): "
-        ).strip()
-        if not choice or choice.lower() == "resume":
-            self._setup_resume(completed_indices, first_incomplete)
-        else:
-            self._setup_restart(int(choice) - 1)
+        )
+        while True:
+            choice = input(prompt).strip()
+            if not choice or choice.lower() == "resume":
+                self._setup_resume(completed_indices, first_incomplete)
+                return
+            try:
+                step_num = int(choice)
+            except ValueError:
+                print(f"Invalid input. Enter a step number between 1 and {first_incomplete}, or 'resume'.")
+                continue
+            if not 1 <= step_num <= first_incomplete:
+                print(f"Step {step_num} is out of range. Enter a number between 1 and {first_incomplete}, or 'resume'.")
+                continue
+            self._setup_restart(step_num - 1)
+            return
 
     def _setup_resume(self, completed_indices: list[int], first_incomplete: int) -> None:
         for i in completed_indices:
