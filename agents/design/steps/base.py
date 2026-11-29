@@ -59,11 +59,6 @@ class Step:
             self._complete = True
             return None
 
-        if not self._first_turn_done:
-            for doc in self._context_docs:
-                self._state.append_user(f"Context from previous steps:\n\n{doc}")
-            self._first_turn_done = True
-
         loop = AgentLoop(self._ai)
         return loop.run(
             self._state,
