@@ -1,3 +1,4 @@
+import pytest
 from unittest.mock import MagicMock, call
 
 from ai.base import AIResponse, ToolCallProposal
@@ -112,3 +113,27 @@ def test_two_tool_calls_in_one_response_are_each_dispatched_independently():
     dispatch_tool.assert_any_call(READ_PROPOSAL)
     dispatch_tool.assert_any_call(WRITE_PROPOSAL)
     assert result == "Both done."
+
+
+def test_loop_raises_when_max_iterations_exceeded():
+    mock_ai = MagicMock()
+    mock_ai.send.return_value = AIResponse(text=None, tool_calls=[READ_PROPOSAL])
+    mock_state = _make_state()
+
+    loop = AgentLoop(mock_ai, max_iterations=3)
+    with pytest.raises(RuntimeError):
+        loop.run(mock_state, [], "list projects", "You are a Jira assistant.", _make_dispatch())
+
+
+def test_loop_completes_before_reaching_max_iterations():
+    mock_ai = MagicMock()
+    mock_ai.send.side_effect = [
+        AIResponse(text=None, tool_calls=[READ_PROPOSAL]),
+        AIResponse(text="Done.", tool_calls=[]),
+    ]
+    mock_state = _make_state()
+
+    loop = AgentLoop(mock_ai, max_iterations=3)
+    result = loop.run(mock_state, [], "list projects", "You are a Jira assistant.", _make_dispatch())
+
+    assert result == "Done."
