@@ -27,11 +27,3 @@ def confirm(proposal: ToolCallProposal) -> str:
     return "approved" if answer.strip().lower() == "y" else "rejected"
 
 
-def handle_write_proposals(proposals: list[ToolCallProposal], dispatch_tool) -> list[dict]:
-    results = []
-    for proposal in proposals:
-        if confirm(proposal) == "approved":
-            results.append(dispatch_tool(proposal))
-        else:
-            results.append({"success": True, "rejected": True, "reason": "rejected by user"})
-    return results
