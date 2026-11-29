@@ -50,8 +50,6 @@ def test_full_turn_lists_issues_then_creates_one(credentials_path, fake_credenti
     mock_created_issue.key = "PROJ-201"
 
     with (
-        patch("tools.jira.registry.load_credentials", return_value=fake_credentials),
-        patch("tools.jira.registry.JIRA"),
         patch("ai.claude.anthropic.Anthropic") as mock_anthropic_class,
         patch("tools.jira.read.list_issues.load_credentials", return_value=fake_credentials),
         patch("tools.jira.read.list_issues.JIRA") as mock_list_jira_class,

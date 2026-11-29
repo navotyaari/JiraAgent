@@ -228,8 +228,6 @@ def main() -> None:
         _pause(0.9)
 
         with (
-            patch("tools.jira.registry.load_credentials", return_value=_CREDENTIALS),
-            patch("tools.jira.registry.JIRA"),
             patch("tools.jira.read.list_issues.load_credentials", return_value=_CREDENTIALS),
             patch("tools.jira.read.list_issues.JIRA") as mock_list_jira,
             patch("tools.jira.write.create_issue.load_credentials", return_value=_CREDENTIALS),
