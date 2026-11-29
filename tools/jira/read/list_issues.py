@@ -1,6 +1,6 @@
 from jira import JIRA
 
-from tools.jira.read._credentials import load_credentials, sanitize_error, to_issue_ref
+from tools.jira.read._credentials import load_credentials, sanitize_error, to_issue_ref, validate_project_key
 
 
 EXCLUDED_STATUSES = {"Done", "Closed"}
@@ -9,6 +9,7 @@ EXCLUDED_STATUSES = {"Done", "Closed"}
 def list_issues(credentials_path: str, project_key: str) -> list | dict:
     creds: dict = {}
     try:
+        validate_project_key(project_key)
         creds = load_credentials(credentials_path)
         client = JIRA(server=creds["jira_url"], basic_auth=(creds["username"], creds["api_token"]))
         jql = f'project = "{project_key}" AND status not in (Done, Closed) ORDER BY created DESC'

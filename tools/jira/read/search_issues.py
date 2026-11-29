@@ -1,6 +1,6 @@
 from jira import JIRA
 
-from tools.jira.read._credentials import load_credentials, sanitize_error, to_issue_ref
+from tools.jira.read._credentials import load_credentials, sanitize_error, to_issue_ref, validate_project_key
 
 
 def search_issues(credentials_path: str, query: str, project_key: str | None = None) -> list | dict:
@@ -18,5 +18,6 @@ def search_issues(credentials_path: str, query: str, project_key: str | None = N
 def _build_jql(query: str, project_key: str | None) -> str:
     text_clause = f'text ~ "{query}"'
     if project_key:
+        validate_project_key(project_key)
         return f'project = "{project_key}" AND {text_clause}'
     return text_clause
