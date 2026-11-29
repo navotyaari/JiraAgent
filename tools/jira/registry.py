@@ -207,7 +207,7 @@ class Registry:
                 "error_message": f"Unknown tool: {tool_name}",
             }
 
-        fn = globals()[tool_name]
+        fn = _TOOLS[tool_name].fn
         arguments = tool_call.get("arguments", {})
         script_result = fn(self._credentials_path, **arguments)
         return _to_tool_result(tool_call_id, tool_name, script_result)
