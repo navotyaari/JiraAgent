@@ -7,7 +7,6 @@ from ai.gemini import GeminiAdapter
 
 
 FAKE_CONFIG = Config(
-    jira_base_url="https://fake.atlassian.net",
     credentials_path="~/.jira-agent/credentials",
     ai_provider="gemini",
     ai_model="gemini-1.5-flash",

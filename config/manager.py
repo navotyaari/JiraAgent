@@ -7,7 +7,6 @@ class ConfigError(Exception):
 
 
 class Config(BaseModel):
-    jira_base_url: str
     credentials_path: str
     ai_provider: str
     ai_model: str

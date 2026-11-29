@@ -1,9 +1,6 @@
 # Jira Agent configuration example.
 # Copy this file to ~/.jira-agent/config.yaml and fill in your values.
 
-# Base URL of your Jira Cloud instance.
-jira_base_url: "https://your-org.atlassian.net"
-
 # Project key used when you do not specify one in your request. Optional.
 default_project_key: "PROJ"
 

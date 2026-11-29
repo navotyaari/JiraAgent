@@ -20,7 +20,6 @@ def fake_credentials():
 @pytest.fixture
 def fake_config(credentials_path):
     return Config(
-        jira_base_url="https://fake.atlassian.net",
         credentials_path=credentials_path,
         ai_provider="claude",
         ai_model="claude-sonnet-4-6",

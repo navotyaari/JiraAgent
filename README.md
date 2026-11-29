@@ -37,7 +37,6 @@ Edit `~/.jira-agent/config.yaml`:
 
 | Field | Description |
 |---|---|
-| `jira_base_url` | Base URL of your Jira Cloud instance, e.g. `https://your-org.atlassian.net` |
 | `default_project_key` | Project key used when none is specified in a request. Optional. |
 | `credentials_path` | Path to the credentials file created in Step 2. |
 | `ai_provider` | AI provider identifier. Set to `claude`. |
