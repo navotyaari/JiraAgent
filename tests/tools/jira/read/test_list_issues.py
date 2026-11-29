@@ -59,3 +59,11 @@ def test_api_error_returns_failure_dict(credentials_path, fake_credentials):
     assert result["success"] is False
     assert isinstance(result["error_message"], str)
     assert credentials_path not in result["error_message"]
+
+
+def test_invalid_project_key_returns_failure_dict(credentials_path, fake_credentials):
+    result = list_issues(credentials_path, 'PROJ"')
+
+    assert result["success"] is False
+    assert isinstance(result["error_message"], str)
+    assert len(result["error_message"]) > 0
