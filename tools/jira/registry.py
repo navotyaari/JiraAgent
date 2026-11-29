@@ -1,9 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, asdict
 
-from jira import JIRA
-
-from tools.jira._credentials import load_credentials
 from tools.jira.read.list_projects import list_projects
 from tools.jira.read.list_issues import list_issues
 from tools.jira.read.get_issue import get_issue
@@ -186,8 +183,6 @@ _TOOLS: dict[str, ToolEntry] = {
 class Registry:
     def __init__(self, credentials_path: str) -> None:
         self._credentials_path = credentials_path
-        creds = load_credentials(credentials_path)
-        self._client = JIRA(server=creds["jira_url"], basic_auth=(creds["username"], creds["api_token"]))
 
     def get_schemas(self) -> list:
         return [asdict(entry.schema) for entry in _TOOLS.values()]
