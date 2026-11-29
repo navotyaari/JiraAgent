@@ -189,3 +189,48 @@ def test_provide_context_call_counts_resume_vs_restart():
         Pipeline(steps_restart)
     assert sum(s.provide_context.call_count for s in steps_restart) == 6  # indices 1–6
     assert steps_restart[0].provide_context.call_count == 0
+
+
+# --- input validation tests ---
+
+
+def test_invalid_non_integer_input_then_resume():
+    steps = _make_steps()
+    existing = [steps[i].output_file for i in range(3)]
+    contents = {steps[i].output_file: STEP_DOCS[i] for i in range(3)}
+    with (
+        patch("os.path.exists", side_effect=_make_exists(existing)),
+        patch("builtins.input", side_effect=["foo", "resume"]),
+        patch("builtins.open", side_effect=_make_file_reader(contents)),
+        patch("builtins.print"),
+    ):
+        pipeline = Pipeline(steps)
+    assert pipeline._active_index == 3
+
+
+def test_step_number_zero_rejected_then_valid_restart():
+    steps = _make_steps()
+    existing = [steps[i].output_file for i in range(3)]
+    contents = {steps[i].output_file: STEP_DOCS[i] for i in range(3)}
+    with (
+        patch("os.path.exists", side_effect=_make_exists(existing)),
+        patch("builtins.input", side_effect=["0", "2"]),
+        patch("builtins.open", side_effect=_make_file_reader(contents)),
+        patch("builtins.print"),
+    ):
+        pipeline = Pipeline(steps)
+    assert pipeline._active_index == 1
+
+
+def test_step_number_beyond_completed_range_rejected_then_resume():
+    steps = _make_steps()
+    existing = [steps[i].output_file for i in range(3)]
+    contents = {steps[i].output_file: STEP_DOCS[i] for i in range(3)}
+    with (
+        patch("os.path.exists", side_effect=_make_exists(existing)),
+        patch("builtins.input", side_effect=["5", "resume"]),
+        patch("builtins.open", side_effect=_make_file_reader(contents)),
+        patch("builtins.print"),
+    ):
+        pipeline = Pipeline(steps)
+    assert pipeline._active_index == 3
