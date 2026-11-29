@@ -83,6 +83,30 @@ Guides you through a sequential pipeline of seven steps that produces a complete
 
 ---
 
+## Demo
+
+A self-contained demo exercises the real agent orchestration, tool dispatch, and confirmation logic against scripted mock responses. The LLM and Jira API are both replaced with fakes — no credentials or network access are required.
+
+```bash
+python demo.py
+```
+
+The demo runs two turns:
+
+1. **List open issues** — the agent calls `list_issues` and summarises three in-progress tickets.
+2. **Create an issue** — the agent proposes a `create_issue` call, prompts for confirmation, auto-accepts, and reports the new issue key.
+
+To save an [asciinema](https://asciinema.org/) v2 cast file for playback or sharing:
+
+```bash
+python demo.py --cast demo.cast
+asciinema play demo.cast
+```
+
+Cast files are excluded from version control via `.gitignore`.
+
+---
+
 ## Running Tests
 
 ```bash
