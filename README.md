@@ -87,6 +87,14 @@ Guides you through a sequential pipeline of seven steps that produces a complete
 
 A self-contained demo exercises the real agent orchestration, tool dispatch, and confirmation logic against scripted mock responses. The LLM and Jira API are both replaced with fakes — no credentials or network access are required.
 
+![Demo](assets/demo.gif)
+
+> The GIF above is generated from `assets/demo.cast`. To regenerate it, install
+> [agg](https://github.com/asciinema/agg/releases) and run:
+> ```bash
+> python scripts/make_demo_gif.py
+> ```
+
 ```bash
 python demo.py
 ```
@@ -96,14 +104,30 @@ The demo runs two turns:
 1. **List open issues** — the agent calls `list_issues` and summarises three in-progress tickets.
 2. **Create an issue** — the agent proposes a `create_issue` call, prompts for confirmation, auto-accepts, and reports the new issue key.
 
+```
+  Jira Agent -- demo
+  mocked LLM and Jira API - no credentials required
+  --------------------------------------------------
+
+> What are the open issues in ACME?
+Calling list_issues...
+Here are the open issues in ACME:
+  ACME-42  [In Progress]  Fix session expiry not clearing auth tokens
+  ACME-39  [To Do]        Add rate limiting to login endpoint
+  ACME-35  [In Progress]  Profile page fails to load with large avatar
+
+> Create a ticket: login timeout does not redirect to sign-in page
+Confirm: Create issue 'Login timeout does not redirect to sign-in page' in project ACME? [y/n] y
+Calling create_issue...
+Done. Created ACME-43: 'Login timeout does not redirect to sign-in page'.
+```
+
 To save an [asciinema](https://asciinema.org/) v2 cast file for playback or sharing:
 
 ```bash
 python demo.py --cast demo.cast
 asciinema play demo.cast
 ```
-
-Cast files are excluded from version control via `.gitignore`.
 
 ---
 
