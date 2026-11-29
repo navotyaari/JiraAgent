@@ -40,8 +40,6 @@ class Step:
         self._mcp_client = mcp_client
         self._state = StateManager()
         self._complete = False
-        self._context_docs: list[str] = []
-        self._first_turn_done = False
 
     def is_complete(self) -> bool:
         return self._complete
