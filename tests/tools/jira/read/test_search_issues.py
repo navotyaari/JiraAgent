@@ -78,3 +78,13 @@ def test_valid_project_key_does_not_raise(credentials_path, fake_credentials):
             result = search_issues(credentials_path, "login bug", project_key="PROJ")
 
     assert isinstance(result, list)
+
+
+def test_query_with_double_quotes_escapes_them_in_jql(credentials_path, fake_credentials):
+    with patch("tools.jira.read.search_issues.load_credentials", return_value=fake_credentials):
+        with patch("tools.jira.read.search_issues.JIRA") as mock_jira_class:
+            mock_jira_class.return_value.search_issues.return_value = []
+            search_issues(credentials_path, 'find "timeout" issues')
+
+    jql = mock_jira_class.return_value.search_issues.call_args.args[0]
+    assert '\\"timeout\\"' in jql
