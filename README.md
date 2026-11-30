@@ -79,7 +79,21 @@ Starts an interactive session where you can describe Jira actions in natural lan
 python -m cli.design
 ```
 
-Guides you through a sequential pipeline of seven steps that produces a complete set of project design documents in `docs/`. Each step is a focused conversation with a specialised system prompt. At the end of the pipeline, the agent offers to parse `docs/tasks.md` and create the resulting tasks as Jira issues. Type `exit` to quit at any point.
+Guides you through a sequential pipeline of seven steps, each a focused conversation with a specialised system prompt:
+
+1. **Project definition** — the agent asks questions to establish the project's goals and scope.
+2. **MVP scope** — narrows the definition to a shippable first version.
+3. **Architecture** — produces a high-level component and data-flow description.
+4. **Data model** — defines the core entities and their relationships.
+5. **Directory structure** — maps out the project layout.
+6. **Task breakdown** — generates a prioritised, dependency-ordered task list.
+7. **Cursor prompts** — produces per-task implementation prompts for use with an AI coding assistant.
+
+Each completed step writes a Markdown document to `docs/` and passes its output as context to the next step, so later steps build on earlier decisions without re-asking questions. If you quit partway through, the agent detects the existing output files on the next run and offers to resume from the first incomplete step or restart from an earlier one.
+
+At the end of the pipeline, the agent offers to parse `docs/tasks.md` and create the resulting tasks as Jira issues, one confirmation prompt per task.
+
+Type `exit` to quit at any point.
 
 ---
 
