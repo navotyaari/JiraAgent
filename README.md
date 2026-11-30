@@ -39,8 +39,8 @@ Edit `~/.jira-agent/config.yaml`:
 |---|---|
 | `default_project_key` | Project key used when none is specified in a request. Optional. |
 | `credentials_path` | Path to the credentials file created in Step 2. |
-| `ai_provider` | AI provider identifier. Set to `claude`. |
-| `ai_model` | Model identifier passed to the AI provider, e.g. `claude-sonnet-4-6`. |
+| `ai_provider` | AI provider identifier. `claude` and `gemini` are both supported. |
+| `ai_model` | Model identifier passed to the AI provider, e.g. `claude-sonnet-4-6` for Claude or `gemini-2.0-flash` for Gemini. |
 
 ### Step 2 — Credentials file
 
